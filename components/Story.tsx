@@ -13,6 +13,7 @@ import { scenes, type QuetzalPose } from "@/lib/scenes";
 import { event } from "@/lib/event";
 import { formatQ, tickets } from "@/lib/tickets";
 import { drawQuetzal, easePose, turnAngle, type FlightPose } from "@/lib/quetzal-flight";
+import { attachStoryPlayback } from "@/lib/story-playback";
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
@@ -51,8 +52,6 @@ export default function Story() {
       const W = () => stage.clientWidth;
       const H = () => stage.clientHeight;
       const motion = matchMedia("(prefers-reduced-motion: reduce)");
-      const explicitWingMotion = new URLSearchParams(location.search).get("aleteo") === "1";
-      const animateWings = () => explicitWingMotion || !motion.matches;
 
       ScrollTrigger.config({ ignoreMobileResize: true });
 
@@ -71,6 +70,7 @@ export default function Story() {
       let lastFrame = 0;
       let lastDraw = 0;
       let wingTime = 0;
+      let ambientPaused = false;
       let weatherVisible = true;
       let closingPose: RoutePose;
       // En pantallas angostas el texto ocupa la parte de arriba: el quetzal
@@ -131,16 +131,16 @@ export default function Story() {
       function paintBird(now: number) {
         birdFrame = 0;
         if (!context || !inView || document.hidden) return;
-        const activeWings = animateWings();
-        if (lastFrame && activeWings) wingTime += Math.min((now - lastFrame) / 1000, 0.05);
+        const reduce = motion.matches;
+        const activeWings = !ambientPaused;
+        if (lastFrame && activeWings) wingTime += Math.min((now - lastFrame) / 1000, 0.05) * (reduce ? 0.42 : 1);
         lastFrame = now;
         if (!activeWings || !lastDraw || now - lastDraw >= 30) {
           const time = tl.time();
           const enterTuck = easePose((time - 6.23) / 0.29) * (1 - easePose((time - 6.68) / 0.17));
           const exitTuck = easePose((time - 6.97) / 0.23) * (1 - easePose((time - 7.30) / 0.23));
-          const phase = activeWings ? wingTime : 0.18;
-          drawQuetzal(context, flight, phase, 0.35 * Math.max(enterTuck, exitTuck),
-            activeWings ? 4 * Math.sin(phase * 4.1) : 0);
+          const fold = Math.max(reduce ? 0.24 : 0, 0.35 * Math.max(enterTuck, exitTuck));
+          drawQuetzal(context, flight, wingTime, fold, reduce ? 0 : 4 * Math.sin(wingTime * 4.1));
           lastDraw = now;
           bird.classList.add("has-3d-quetzal");
         }
@@ -336,12 +336,23 @@ export default function Story() {
         scheduleBird();
       };
       tl.eventCallback("onUpdate", sync);
+      const playback = attachStoryPlayback(
+        q(".story-playback")[0] as HTMLElement,
+        () => tl.scrollTrigger,
+        (paused) => {
+          ambientPaused = paused;
+          weather.setPaused(paused);
+          stage.classList.toggle("is-ambient-paused", paused);
+          updateBirdActivity();
+        },
+      );
       sync();
 
       // Fuera de pantalla (ya en la sección de precios) no corre ningún bucle.
       const io = new IntersectionObserver(([e]) => {
         inView = e.isIntersecting;
         stage.classList.toggle("is-off", !inView);
+        playback.setVisible(inView);
         sync();
         updateBirdActivity();
       });
@@ -382,12 +393,14 @@ export default function Story() {
       }
       return () => {
         io.disconnect();
+        playback.dispose();
         weather.dispose();
         cancelAnimationFrame(birdFrame);
         ScrollTrigger.removeEventListener("refreshInit", measureRoute);
         document.removeEventListener("visibilitychange", updateBirdActivity);
         motion.removeEventListener("change", updateBirdActivity);
         delete stage.dataset.campusPhase;
+        stage.classList.remove("is-ambient-paused");
         bird.classList.remove("has-3d-quetzal");
       };
     },
@@ -471,7 +484,7 @@ export default function Story() {
             </div>
             <p className="hero__cue">
               <span className="hero__cue-bar" aria-hidden />
-              Desliza y sigue al quetzal por cada amenaza
+              Desliza o reproduce el recorrido del quetzal
             </p>
           </header>
 
@@ -551,6 +564,10 @@ export default function Story() {
             </div>
             <canvas className="bird__canvas" width={600} height={370} />
           </div>
+        </div>
+        <div className="story-playback" role="group" aria-label="Reproducción del recorrido" hidden>
+          <button type="button" className="btn btn--sm" data-tour>Reproducir recorrido</button>
+          <button type="button" className="btn btn--sm" data-ambient>Pausar animaciones</button>
         </div>
       </div>
     </section>

@@ -74,11 +74,12 @@ function smokeTexture(color: readonly [number, number, number]) {
   return sprite;
 }
 
-function plume(ctx: Canvas, sprite: HTMLCanvasElement, origin: Point, strength: number, time: number, ash: boolean) {
+function plume(ctx: Canvas, sprite: HTMLCanvasElement, origin: Point, strength: number, time: number, ash: boolean, gentle: boolean) {
   const lift = ash ? 278 : 174;
+  const count = gentle ? 23 : 37;
   ctx.save();
-  for (let i = 36; i >= 0; i--) {
-    const age = fract(i / 37 + time * 0.16 + seed(i + 30) * 0.023);
+  for (let i = count - 1; i >= 0; i--) {
+    const age = fract(i / count + time * 0.16 + seed(i + 30) * 0.023);
     const spread = age * (seed(i + 100) - 0.5);
     const x = origin.x + 255 * age * age + Math.sin(age * 13 + i) * 17 * age + spread * 105;
     const y = origin.y - lift * age + spread * 44;
@@ -98,14 +99,14 @@ const lava = [
   [[864, 296], [857, 308], [850, 325], [844, 329], [839, 348], [823, 361], [808, 378]],
 ] as const;
 
-function eruption(ctx: Canvas, sprite: HTMLCanvasElement, strength: number, time: number, phase: number) {
+function eruption(ctx: Canvas, sprite: HTMLCanvasElement, strength: number, time: number, age: number, gentle: boolean) {
   skyVeil(ctx, "62,49,55", strength * 0.23);
   glow(ctx, VENT.x + 4, VENT.y - 15, 18, 31, "93,76,80", strength * 0.72);
-  glow(ctx, VENT.x, VENT.y + 7, 30, 17, "255,114,44", strength * 0.57);
+  glow(ctx, VENT.x, VENT.y + 7, 30, 17, "255,114,44", strength * (0.57 + Math.sin(time * 2.4) * 0.07));
   ctx.save();
   ctx.lineCap = ctx.lineJoin = "round";
-  const progress = easePose((phase - 3.19) / 0.52);
-  for (const path of lava) {
+  const progress = 0.15 + easePose(age / 1.65) * 0.85;
+  for (const [index, path] of lava.entries()) {
     ctx.beginPath();
     ctx.moveTo(path[0][0], path[0][1]);
     for (let i = 1; i < path.length; i++) {
@@ -113,14 +114,19 @@ function eruption(ctx: Canvas, sprite: HTMLCanvasElement, strength: number, time
       const [x, y] = path[i - 1];
       ctx.lineTo(x + (path[i][0] - x) * portion, y + (path[i][1] - y) * portion);
     }
+    ctx.setLineDash([]);
     ctx.strokeStyle = `rgba(199,67,31,${strength * 0.56})`;
     ctx.lineWidth = 3.1;
     ctx.stroke();
-    ctx.strokeStyle = `rgba(255,184,78,${strength * 0.83})`;
+    ctx.strokeStyle = `rgba(255,149,53,${strength * 0.64})`;
     ctx.lineWidth = 1.28;
     ctx.stroke();
+    ctx.setLineDash([2.4, 9.5]);
+    ctx.lineDashOffset = -(age * 16 + index * 5);
+    ctx.strokeStyle = `rgba(255,205,104,${strength * 0.85})`;
+    ctx.stroke();
   }
-  for (let i = 0; i < 22; i++) {
+  for (let i = 0; i < (gentle ? 10 : 22); i++) {
     const age = fract(time * 0.66 + seed(i + 82));
     const travel = seed(i + 133);
     const x = VENT.x + (travel - 0.44) * age * 132;
@@ -131,7 +137,7 @@ function eruption(ctx: Canvas, sprite: HTMLCanvasElement, strength: number, time
     ctx.fill();
   }
   ctx.restore();
-  plume(ctx, sprite, VENT, strength, time, true);
+  plume(ctx, sprite, VENT, strength, time, true, gentle);
 }
 
 const RAIN_PLANES = [
@@ -140,7 +146,7 @@ const RAIN_PLANES = [
   { count: 62, speed: 960, length: 40, line: 1.7, opacity: 0.41 },
 ];
 
-function rainfall(ctx: Canvas, strength: number, time: number) {
+function rainfall(ctx: Canvas, strength: number, time: number, gentle: boolean) {
   skyVeil(ctx, "48,75,92", strength * 0.38);
   glow(ctx, 1020, 25, 970, 146, "43,62,83", strength * 0.64);
   glow(ctx, 1360, 123, 645, 141, "70,90,106", strength * 0.47);
@@ -154,7 +160,7 @@ function rainfall(ctx: Canvas, strength: number, time: number) {
   ctx.clip();
   glow(ctx, 826, 904, 520, 240, "164,202,220", strength * 0.27);
   ctx.lineWidth = 1.1;
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < (gentle ? 21 : 42); i++) {
     const age = fract(time * (1.1 + 0.65 * seed(i + 31)) + seed(i + 211));
     const y = 680 + seed(i + 94) * 275;
     const scale = (y - 605) / 345;
@@ -169,7 +175,8 @@ function rainfall(ctx: Canvas, strength: number, time: number) {
     ctx.lineWidth = plane.line;
     ctx.strokeStyle = `rgba(220,240,250,${strength * plane.opacity})`;
     ctx.beginPath();
-    for (let i = 0; i < plane.count; i++) {
+    const count = gentle ? Math.ceil(plane.count * 0.5) : plane.count;
+    for (let i = 0; i < count; i++) {
       const id = i + j * 200;
       const y = fract(seed(id + 67) + time * plane.speed / 1050) * 1050 - 64;
       const x = fract(seed(id + 19) + (y - 200) * 0.00016 + time * 0.021) * (WIDTH + 70) - 35;
@@ -210,19 +217,23 @@ function sensors(ctx: Canvas, strength: number, time: number) {
   }
 }
 
-function drawWeather(ctx: Canvas, state: Weather, time: number, phase: number, fog: HTMLCanvasElement, ash: HTMLCanvasElement) {
+function drawWeather(
+  ctx: Canvas, state: Weather, time: number, eruptionAge: number,
+  fog: HTMLCanvasElement, ash: HTMLCanvasElement, gentle: boolean,
+) {
   if (state.heat > 0.005) {
     skyVeil(ctx, "241,171,94", state.heat * 0.18);
     glow(ctx, 1351, 85, 610, 356, "255,223,157", state.heat * (0.41 + Math.sin(time * 0.8) * 0.05));
     glow(ctx, 790, 757, 554, 139, "255,228,176", state.heat * 0.14);
   }
-  if (state.rain > 0.005) rainfall(ctx, state.rain, time);
+  if (state.rain > 0.005) rainfall(ctx, state.rain, time, gentle);
   if (state.quake > 0.005) {
-    glow(ctx, 400, 617, 180, 42, "220,202,175", state.quake * 0.28);
-    glow(ctx, 1235, 601, 195, 52, "220,202,175", state.quake * 0.31);
+    const drift = Math.sin(time * 1.6);
+    glow(ctx, 400 + drift * 28, 617, 180, 42, "220,202,175", state.quake * (0.25 + drift * 0.06));
+    glow(ctx, 1235 + drift * 24, 601, 195, 52, "220,202,175", state.quake * (0.28 - drift * 0.06));
     basinWaves(ctx, state.quake * 0.72, time, false);
   }
-  if (state.eruption > 0.005) eruption(ctx, ash, state.eruption, time, phase);
+  if (state.eruption > 0.005) eruption(ctx, ash, state.eruption, time, eruptionAge, gentle);
   // La sede está tierra adentro. La fuente ilustra la propagación de ondas;
   // el tema no se representa como una inundación costera de la facultad.
   if (state.waves > 0.005) {
@@ -232,12 +243,14 @@ function drawWeather(ctx: Canvas, state: Weather, time: number, phase: number, f
   if (state.fire > 0.005) {
     skyVeil(ctx, "187,112,73", state.fire * 0.18);
     glow(ctx, SLOPE_FIRE.x, SLOPE_FIRE.y, 45, 17, "245,125,51", state.fire * 0.74);
-    plume(ctx, fog, SLOPE_FIRE, state.fire, time + 0.72, false);
+    plume(ctx, fog, SLOPE_FIRE, state.fire, time + 0.72, false, gentle);
   }
   if (state.monitoring > 0.005) {
     skyVeil(ctx, "43,93,91", state.monitoring * 0.18);
     sensors(ctx, state.monitoring, time);
   }
+  const fountain = (1 - Math.max(state.waves, state.quake * 0.8)) * (gentle ? 0.22 : 0.36);
+  if (fountain > 0.005) basinWaves(ctx, fountain, time * 0.78, false);
 }
 
 export function attachCampusWeather(scene: HTMLElement) {
@@ -246,9 +259,11 @@ export function attachCampusWeather(scene: HTMLElement) {
   const media = matchMedia("(prefers-reduced-motion: reduce)");
   const fog = ctx && smokeTexture([112, 98, 89]);
   const ash = ctx && smokeTexture([82, 75, 82]);
-  let frame = 0, last = 0, clock = 0, time = 0;
+  let frame = 0, last = 0, lastDraw = 0, clock = 0, time = 0;
+  let eruptionAge = 0, quakeAge = 0;
   let state = campusWeather(time);
-  let fit = campusCover(1, 1), ratio = 1, visible = true, active = false;
+  let fit = campusCover(1, 1), ratio = 1, visible = true, paused = false, dirty = true;
+  let lastTransform = "";
 
   function measure() {
     const width = scene.clientWidth, height = scene.clientHeight;
@@ -257,31 +272,55 @@ export function attachCampusWeather(scene: HTMLElement) {
     fit = campusCover(width, height);
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
+    dirty = true;
     schedule();
   }
 
   function schedule() {
-    if (ctx && visible && !document.hidden && !frame) frame = requestAnimationFrame(paint);
+    if (ctx && visible && !document.hidden && !frame && (!paused || dirty)) {
+      frame = requestAnimationFrame(paint);
+    }
+  }
+
+  function cameraTremor(gentle: boolean) {
+    const pulse = 1 - easePose(fract(quakeAge / 4.2) / 0.2);
+    const tremor = gentle ? 0 : state.quake * pulse * Math.sin(quakeAge * 51) * 1.7;
+    const transform = Math.abs(tremor) > 0.05
+      ? `translate(${tremor.toFixed(2)}px, ${(tremor * 0.44).toFixed(2)}px) scale(1.006)`
+      : "";
+    if (transform !== lastTransform) {
+      scene.style.transform = transform;
+      lastTransform = transform;
+    }
   }
 
   function paint(now: number) {
     frame = 0;
     if (!ctx || !fog || !ash || !visible || document.hidden) return;
-    if (last) clock += Math.min(0.05, (now - last) / 1000);
+    const gentle = media.matches;
+    const elapsed = last && !paused ? Math.min(0.05, (now - last) / 1000) : 0;
     last = now;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.setTransform(fit.scale * ratio, 0, 0, fit.scale * ratio, fit.x * ratio, fit.y * ratio);
-    const phase = media.matches ? time * 1.9 : time * 1.9 + clock;
-    drawWeather(ctx, state, phase, time, fog, ash);
-    if (!media.matches && active) schedule();
-    else last = 0;
+    const step = elapsed * (gentle ? 0.46 : 1);
+    clock += step;
+    if (state.eruption > 0.005) eruptionAge += step;
+    if (state.quake > 0.005) quakeAge += step;
+    if (dirty || !lastDraw || now - lastDraw >= (gentle ? 58 : 30)) {
+      dirty = false;
+      lastDraw = now;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.setTransform(fit.scale * ratio, 0, 0, fit.scale * ratio, fit.x * ratio, fit.y * ratio);
+      drawWeather(ctx, state, clock, eruptionAge, fog, ash, gentle);
+      cameraTremor(gentle);
+    }
+    schedule();
   }
 
   function setTime(progress: number) {
     time = progress;
     state = campusWeather(time);
-    active = Object.values(state).some((value) => value > 0.005);
+    if (state.eruption <= 0.005) eruptionAge = 0;
+    if (state.quake <= 0.005) quakeAge = 0;
     const intro = 1 - easePose((time - 0.12) / 0.32);
     const dark = Math.max(state.rain, state.eruption, state.monitoring);
     scene.style.setProperty("--campus-intro", String(intro));
@@ -289,20 +328,26 @@ export function attachCampusWeather(scene: HTMLElement) {
     scene.style.setProperty("--campus-dark", String(dark));
     scene.style.setProperty("--campus-saturation", String(1 - 0.39 * state.rain - 0.13 * state.eruption));
     scene.style.setProperty("--campus-exposure", String(1 - 0.17 * state.rain - 0.05 * state.eruption));
-    const tremor = !media.matches && time > 2.34 && time < 2.91
-      ? state.quake * Math.sin((time - 2.34) * 103) * (1 - easePose((time - 2.34) / 0.57)) * 2.1
-      : 0;
-    scene.style.transform = tremor ? `translate(${tremor}px, ${tremor * 0.44}px) scale(1.006)` : "";
+    dirty = true;
     schedule();
+  }
+
+  function stopFrame() {
+    cancelAnimationFrame(frame);
+    frame = last = lastDraw = 0;
   }
 
   function setVisible(show: boolean) {
     visible = show;
     if (visible && !document.hidden) schedule();
-    else {
-      cancelAnimationFrame(frame);
-      frame = last = 0;
-    }
+    else stopFrame();
+  }
+
+  function setPaused(next: boolean) {
+    if (next === paused) return;
+    paused = next;
+    stopFrame();
+    schedule();
   }
 
   const resize = new ResizeObserver(measure);
@@ -315,9 +360,10 @@ export function attachCampusWeather(scene: HTMLElement) {
   return {
     setTime,
     setVisible,
+    setPaused,
     dispose() {
       resize.disconnect();
-      cancelAnimationFrame(frame);
+      stopFrame();
       document.removeEventListener("visibilitychange", refresh);
       media.removeEventListener("change", syncMotion);
       scene.removeAttribute("style");

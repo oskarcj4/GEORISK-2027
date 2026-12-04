@@ -349,6 +349,34 @@ a {
 .stage.is-off * {
   animation-play-state: paused !important;
 }
+.stage.is-ambient-paused .bird *,
+.stage.is-ambient-paused .hero__cue-bar {
+  animation-play-state: paused !important;
+}
+.story-playback {
+  position: absolute;
+  z-index: 8;
+  right: max(var(--gutter), env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  max-width: calc(100% - 2 * var(--gutter));
+}
+.story-playback[hidden] {
+  display: none;
+}
+.story-playback .btn {
+  padding-inline: 0.78rem;
+  font-size: 0.75rem;
+  color: var(--navy);
+  background: #f8faff;
+  box-shadow: 0 1px 5px #17243831;
+}
+.story-playback .btn:hover {
+  background: #eaf1fc;
+}
 
 .grain {
   z-index: 3;
