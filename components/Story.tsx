@@ -7,8 +7,9 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import Quetzal from "./Quetzal";
-import Worlds from "./Worlds";
-import { scenes, type QuetzalPose, type Reveal } from "@/lib/scenes";
+import CampusScene from "./CampusScene";
+import { attachCampusWeather } from "@/lib/campus-weather";
+import { scenes, type QuetzalPose } from "@/lib/scenes";
 import { event } from "@/lib/event";
 import { formatQ, tickets } from "@/lib/tickets";
 import { drawQuetzal, easePose, turnAngle, type FlightPose } from "@/lib/quetzal-flight";
@@ -20,25 +21,6 @@ const SEGMENT_VH = 130;
 const SEGMENTS = scenes.length - 1;
 const restingYaw = ({ sx }: QuetzalPose) => sx === 1 ? Math.PI - 0.28 : 0.28;
 
-/** Zigzag de la falla: la escena del sismo se abre como una grieta. */
-const zig = [0, 3, -2, 4, -3, 2, 0];
-const faultPoly = (half: number) => {
-  const right = zig.map((z, k) => `${50 + z + half}% ${(k / (zig.length - 1)) * 100}%`);
-  const left = zig.map((z, k) => `${50 + z - half}% ${(k / (zig.length - 1)) * 100}%`).reverse();
-  return `polygon(${[...right, ...left].join(",")})`;
-};
-
-/** Forma inicial y final del clip-path de cada transición. */
-const reveals: Record<Exclude<Reveal, "none" | "dawn">, [string, string]> = {
-  sunburst: ["circle(0% at 74% 37%)", "circle(150% at 74% 37%)"],
-  curtain: ["inset(0% 0% 100% 0%)", "inset(0% 0% 0% 0%)"],
-  fault: [faultPoly(0), faultPoly(80)],
-  eruption: ["circle(0% at 50% 48%)", "circle(150% at 50% 48%)"],
-  tide: ["polygon(130% 0%, 160% 0%, 160% 100%, 150% 100%)", "polygon(-40% 0%, 160% 0%, 160% 100%, -20% 100%)"],
-  blaze: ["inset(100% 0% 0% 0%)", "inset(0% 0% 0% 0%)"],
-  scan: ["inset(0% 100% 0% 0%)", "inset(0% 0% 0% 0%)"],
-};
-
 type Pt = readonly [number, number];
 
 // Puntos de paso de cada vuelo entre escenas (fracción de la pantalla).
@@ -47,6 +29,7 @@ const legs: Record<number, { via: Pt[]; dur?: number; bump?: number }> = {
   1: { via: [[0.7, 0.44], [0.68, 0.2], [0.86, 0.12], [0.94, 0.24]], dur: 0.78, bump: 0.15 }, // rodea el sol
   2: { via: [[0.66, 0.36], [0.62, 0.52], [0.76, 0.62], [0.92, 0.5]], dur: 0.76 }, // bajo las nubes, junto al rayo
   3: { via: [[0.66, 0.34], [0.72, 0.1], [0.92, 0.14]] }, // remonta sobre el corte
+  4: { via: [[0.64, 0.46], [0.60, 0.30], [0.74, 0.17]], dur: 0.78, bump: 0.16 },
   5: { via: [[0.92, 0.46], [0.72, 0.54], [0.62, 0.34]], dur: 0.76, bump: 0.18 }, // roza la cresta de la ola
   6: { via: [[0.66, 0.42], [0.7, 0.16], [0.88, 0.14]] }, // sube sobre el humo
   7: { via: [[0.76, 0.4], [0.92, 0.32], [0.9, 0.12], [0.78, 0.14]], dur: 0.8 }, // orbita el satélite
@@ -68,7 +51,7 @@ export default function Story() {
 
       ScrollTrigger.config({ ignoreMobileResize: true });
 
-      const worlds = q(".world") as HTMLElement[];
+      const weather = attachCampusWeather(q(".campus-scene")[0] as HTMLElement);
       const bird = q(".bird")[0] as HTMLElement;
       const flip = q(".bird__flip")[0] as HTMLElement;
       const canvas = q(".bird__canvas")[0] as HTMLCanvasElement;
@@ -148,8 +131,6 @@ export default function Story() {
         tl.fromTo(t, { autoAlpha: 0 }, { autoAlpha: to, duration: dur }, at);
       const hide = (t: gsap.TweenTarget, at: number, dur = 0.15, from = 1) =>
         tl.fromTo(t, { autoAlpha: from }, { autoAlpha: 0, duration: dur }, at);
-      const draw = (t: gsap.TweenTarget, at: number, dur: number, ease = "power1.inOut") =>
-        tl.fromTo(t, { strokeDasharray: 1, strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: dur, ease }, at);
       const textIn = (i: number, at: number) => {
         const block = q(`[data-scene="${i}"]`)[0];
         show(block, at, 0.1);
@@ -256,105 +237,15 @@ export default function Story() {
         );
       };
 
-      // ---- Transición entre mundos: cada escena entra con su propia forma ----
+      // Una línea de tiempo para el vuelo, el texto y los efectos del campus.
       textOut(0, 0.02);
-      if (!reduce) {
-        tl.fromTo(".is-first .campus-artwork", { scale: 1 }, { scale: 1.05, svgOrigin: "800 450", duration: 0.66 }, 0);
-        tl.fromTo(".w-antigua--warm .campus-artwork", { scale: 1.05 }, { scale: 1, svgOrigin: "800 450", duration: 0.95 }, 7);
-      }
       for (let i = 1; i < scenes.length; i++) {
-        const t0 = i - 1;
-        const prev = worlds[i - 1];
-        const next = worlds[i];
-        const kind = scenes[i].reveal;
-
-        tl.fromTo(next, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, t0);
-        if (kind === "dawn") {
-          tl.fromTo(next, { opacity: 0, scale: 1.08 }, { opacity: 1, scale: 1, duration: 0.5, ease: "power2.out" }, t0);
-        } else if (kind !== "none") {
-          const [a, b] = reveals[kind];
-          tl.fromTo(next, { clipPath: a }, { clipPath: b, duration: 0.5, ease: "power2.inOut" }, t0);
-        }
-        // el mundo que se va retrocede un poco: da profundidad al corte
-        tl.fromTo(prev, { scale: 1, yPercent: 0 }, { scale: 1.06, yPercent: -2, duration: 0.5, ease: "power1.in" }, t0);
-        tl.fromTo(prev, { autoAlpha: 1 }, { autoAlpha: 0, duration: 0.001 }, t0 + 0.5);
-        // paralaje de entrada: las capas cercanas viajan más que las lejanas
-        next.querySelectorAll<SVGElement>(".layer").forEach((layer) => {
-          const d = Number(layer.dataset.depth ?? 0.5);
-          tl.fromTo(layer, { y: 90 * d }, { y: 0, duration: 0.8, ease: "expo.out" }, t0 + 0.05);
-        });
-
-        // el paso sismo → volcán tiene vuelo propio (se mete en la falla y sale del cráter)
+        const at = i - 1;
         const leg = legs[i];
-        if (leg) route(() => poseOf(i - 1), leg.via, () => poseOf(i), t0 + 0.08, leg.dur, leg.bump);
-        textIn(i, t0 + 0.42);
-        if (i < scenes.length - 1) textOut(i, t0 + 0.97);
+        if (leg) route(() => poseOf(i - 1), leg.via, () => poseOf(i), at + 0.08, leg.dur, leg.bump);
+        textIn(i, at + 0.42);
+        if (i < scenes.length - 1) textOut(i, at + 0.97);
       }
-
-      // ---- Deriva de cámara: mientras se lee cada escena las capas siguen
-      // subiendo un poco (las cercanas más), así el paisaje nunca se congela.
-      // Empieza justo cuando termina el paralaje de entrada y sigue durante la salida.
-      worlds.forEach((w, i) => {
-        if (i === worlds.length - 1) return;
-        const start = i === 0 ? 0 : i - 0.15;
-        w.querySelectorAll<SVGElement>(".layer").forEach((layer) => {
-          const d = Number(layer.dataset.depth ?? 0.5);
-          tl.fromTo(layer, { y: 0 }, { y: -36 * d, duration: i + 0.5 - start, ease: "none" }, start);
-        });
-      });
-
-      // ---- 1. Cambio climático: el sol sube y crece, el termómetro se llena ----
-      tl.fromTo(".cl-sun-group", { y: 140, scale: 0.7, svgOrigin: "1180 330" }, { y: 0, scale: 1, duration: 0.6, ease: "power2.out" }, 0.1);
-      if (!reduce) {
-        tl.fromTo(".cl-solar-detail", { rotation: -18 }, { rotation: 9, svgOrigin: "1180 330", duration: 0.73, ease: "sine.inOut" }, 0.15);
-      }
-      tl.fromTo(".cl-mercury", { scaleY: 0.12, transformOrigin: "50% 100%" }, { scaleY: 1, duration: 0.6, ease: "power1.inOut" }, 0.35);
-
-      // ---- 2. Tormenta: las nubes se cierran, cae el rayo, el río crece ----
-      q(".st-cloud").forEach((c, k) => {
-        tl.fromTo(c, { x: (k % 2 ? 1 : -1) * 260 }, { x: 0, duration: 0.6, ease: "power2.out" }, 1.05);
-      });
-      tl.fromTo(".st-river", { y: 60 }, { y: -26, duration: 0.7, ease: "power1.inOut" }, 1.25);
-      draw(".st-bolt", 1.55, 0.05, "none");
-      show(".flash", 1.56, 0.02, 0.8);
-      hide(".flash", 1.58, 0.08, 0.8);
-      hide(".st-bolt", 1.66, 0.1);
-      show(".flash", 1.74, 0.02, 0.6);
-      hide(".flash", 1.76, 0.1, 0.6);
-
-      // ---- 3. Sismo: el sismograma se dibuja, la falla se abre y un bloque cae ----
-      draw(".qk-seismo", 2.1, 0.6);
-      draw(".qk-fault", 2.35, 0.25);
-      tl.fromTo(".qk-block--r", { y: 0, x: 0 }, { y: 22, x: -8, duration: 0.2, ease: "power3.out" }, 2.55);
-
-      // el quetzal se lanza al hipocentro y sale por el cráter del volcán
-      const dive: QuetzalPose = { x: 0.47, y: 0.84, r: 40, s: 0.2, sx: -1 };
-      const crater: QuetzalPose = { x: 0.5, y: 0.48, r: -30, s: 0.2, sx: 1 };
-      route(() => scenes[3].quetzal, [[0.66, 0.46]], () => dive, 2.7, 0.26, -0.2);
-      hide(bird, 2.94, 0.03);
-      show(bird, 3.3, 0.03);
-      route(() => crater, [[0.56, 0.3], [0.64, 0.16], [0.76, 0.14]], () => scenes[4].quetzal, 3.3, 0.62, 0.2);
-
-      // ---- 4. Volcán: la columna eruptiva crece y la lava baja por el flanco ----
-      tl.fromTo(".vo-plume", { scale: 0.15, svgOrigin: "800 430" }, { scale: 1, duration: 0.7, ease: "expo.out" }, 3.15);
-      tl.fromTo(".vo-crater", { scale: 0.4, svgOrigin: "800 430" }, { scale: 1, duration: 0.3, ease: "power2.out" }, 3.1);
-      // cada colada tiene dos trazos (resplandor y núcleo) que se dibujan juntos
-      q(".vo-lava").forEach((p, k) => draw(p, 3.35 + (k % 3) * 0.08, 0.5, "power1.out"));
-
-      // ---- 5. Tsunami: la ola entra desde mar abierto y se eleva sobre la costa ----
-      tl.fromTo(".ts-wave", { x: 1100 }, { x: 0, duration: 0.8, ease: "power2.out" }, 4.15);
-      tl.fromTo(".ts-wave", { scaleY: 0.4, svgOrigin: "1100 900" }, { scaleY: 1, duration: 0.6, ease: "power2.out" }, 4.15);
-
-      // ---- 6. Incendio: las llamas suben y el helicóptero cruza con agua ----
-      tl.fromTo(".fi-flames", { scaleY: 0, svgOrigin: "800 770" }, { scaleY: 1, duration: 0.5, ease: "power2.out" }, 5.2);
-      tl.fromTo(".fi-heli", { x: 520 }, { x: -1500, duration: 1.2, ease: "none" }, 5.3);
-
-      // ---- 7. Resiliencia: la red de sensores se enciende ----
-      if (!reduce) {
-        tl.fromTo(".re-sat-model", { rotation: -23, scale: 0.83 }, { rotation: 8, scale: 1, svgOrigin: "0 0", duration: 0.85, ease: "sine.inOut" }, 6.05);
-      }
-      tl.fromTo(".re-links path", { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.15, stagger: 0.08 }, 6.4);
-      draw(".re-pulse", 6.3, 0.6);
 
       // ---- 8. Registro ----
       tl.fromTo(
@@ -365,30 +256,8 @@ export default function Story() {
       );
       tl.set({}, {}, SEGMENTS); // mantiene la última escena hasta el final del scroll
 
-      // ---- Bucles CSS: solo corren mientras su mundo está en pantalla ----
-      const live = worlds.map((_, i) => [Math.max(0, i - 1), i + 0.52] as const);
-      const loops: [string, number, number][] = [
-        ["is-rain", 1.1, 2.1],
-        ["is-quake", 2.58, 2.9],
-      ];
-      const state = new Map<string, boolean>();
       const sync = () => {
-        const t = tl.time();
-        worlds.forEach((w, i) => {
-          const on = t >= live[i][0] && t <= live[i][1];
-          const key = `w${i}`;
-          if (state.get(key) !== on) {
-            state.set(key, on);
-            w.classList.toggle("is-live", on);
-          }
-        });
-        for (const [cls, a, b] of loops) {
-          const on = t >= a && t <= b;
-          if (state.get(cls) !== on) {
-            state.set(cls, on);
-            stage.classList.toggle(cls, on);
-          }
-        }
+        weather.setTime(tl.time());
         paintBird();
       };
       tl.eventCallback("onUpdate", sync);
@@ -397,6 +266,7 @@ export default function Story() {
       // Fuera de pantalla (ya en la sección de precios) no corre ningún bucle.
       const io = new IntersectionObserver(([e]) => {
         inView = e.isIntersecting;
+        weather.setVisible(inView);
         stage.classList.toggle("is-off", !inView);
         paintBird();
       });
@@ -436,6 +306,7 @@ export default function Story() {
       }
       return () => {
         io.disconnect();
+        weather.dispose();
         ScrollTrigger.removeEventListener("refreshInit", clearPerch);
         document.removeEventListener("visibilitychange", paintBird);
         bird.classList.remove("has-3d-quetzal");
@@ -455,13 +326,8 @@ export default function Story() {
       aria-label="Recorrido por las amenazas naturales que aborda el congreso"
     >
       <div ref={stageRef} className="stage">
-        <Worlds />
-        <div className="rain" aria-hidden>
-          <div className="rain__sheet rain__sheet--far" />
-          <div className="rain__sheet" />
-        </div>
+        <CampusScene />
         <div className="grain" aria-hidden />
-        <div className="flash" aria-hidden />
 
         <div className="copy">
           <header className="scene scene--hero" data-scene={0}>
