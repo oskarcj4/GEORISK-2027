@@ -281,6 +281,9 @@ a {
   background: #dce9fb;
 }
 
+.campus-view,
+.campus-lab,
+.campus-lab__dark,
 .campus-scene,
 .campus-background,
 .campus-weather,
@@ -301,6 +304,20 @@ a {
   object-position: center bottom;
   filter: saturate(var(--campus-saturation, 1)) brightness(var(--campus-exposure, 1));
 }
+.campus-lab {
+  visibility: hidden;
+  opacity: 0;
+  background: #8b6e53;
+  mask-image: radial-gradient(circle at var(--lab-door, 50% 58%),
+    #000 calc(var(--lab-radius, 0px) * 0.62), transparent var(--lab-radius, 0px));
+}
+.campus-lab img {
+  object-fit: cover;
+  object-position: center;
+}
+.campus-lab__dark {
+  background: linear-gradient(90deg, #172438e8 0%, #172438bc 32%, #17243850 51%, transparent 72%);
+}
 .campus-scrim--intro {
   opacity: var(--campus-intro, 1);
   background: linear-gradient(180deg, #e7edfbbb 0%, #e7edfba8 35%, #e7edfb87 50%, transparent 68%);
@@ -314,7 +331,11 @@ a {
   background: linear-gradient(90deg, #17263def 0%, #17263dcf 29%, #17263d91 44%, transparent 72%);
 }
 @media (max-width: 900px) {
-  .campus-scrim--intro {
+  .campus-lab img { object-position: 62% center; }
+  .campus-lab__dark {
+    background: linear-gradient(180deg, #172438ec 0%, #172438d1 29%, #17243872 43%, transparent 64%);
+  }
+    .campus-scrim--intro {
     background: linear-gradient(180deg, #e7edfb 0%, #e7edfbec 43%, #e7edfb6b 64%, transparent 79%);
   }
   .campus-scrim--light {
@@ -991,6 +1012,9 @@ a {
 
 /* ============ Movimiento reducido ============ */
 @media (prefers-reduced-motion: reduce) {
+  .campus-view { transform: none !important; }
+  .campus-lab { mask-image: none; }
+  .campus-lab img { object-position: 65% center; }
   .hero__title,
   .hero__facts li,
   .hero__prices li,

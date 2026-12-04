@@ -8,7 +8,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import Quetzal from "./Quetzal";
 import CampusScene from "./CampusScene";
-import { attachCampusWeather } from "@/lib/campus-weather";
+import { attachCampusWeather, campusCover } from "@/lib/campus-weather";
 import { scenes, type QuetzalPose } from "@/lib/scenes";
 import { event } from "@/lib/event";
 import { formatQ, tickets } from "@/lib/tickets";
@@ -20,8 +20,13 @@ gsap.registerPlugin(ScrollTrigger, useGSAP);
 const SEGMENT_VH = 130;
 const SEGMENTS = scenes.length - 1;
 const restingYaw = ({ sx }: QuetzalPose) => sx === 1 ? Math.PI - 0.28 : 0.28;
+const CAMPUS_DOOR = { x: 825, y: 548 };
+const LAB_VISIBLE = 6.72;
+const LAB_EXIT = 7.01;
+const CAMPUS_RETURN = 7.34;
 
 type Pt = readonly [number, number];
+type RoutePose = QuetzalPose & { stageCoordinates?: boolean };
 
 // Puntos de paso de cada vuelo entre escenas (fracción de la pantalla).
 // En escritorio el texto vive a la izquierda: las rutas se quedan en x ≥ 0.55.
@@ -32,8 +37,6 @@ const legs: Record<number, { via: Pt[]; dur?: number; bump?: number }> = {
   4: { via: [[0.64, 0.46], [0.60, 0.30], [0.74, 0.17]], dur: 0.78, bump: 0.16 },
   5: { via: [[0.92, 0.46], [0.72, 0.54], [0.62, 0.34]], dur: 0.76, bump: 0.18 }, // roza la cresta de la ola
   6: { via: [[0.66, 0.42], [0.7, 0.16], [0.88, 0.14]] }, // sube sobre el humo
-  7: { via: [[0.76, 0.4], [0.92, 0.32], [0.9, 0.12], [0.78, 0.14]], dur: 0.8 }, // orbita el satélite
-  8: { via: [[0.9, 0.5], [0.7, 0.62]], dur: 0.7, bump: 0.1 }, // baja a la foto
 };
 
 export default function Story() {
@@ -45,13 +48,18 @@ export default function Story() {
       const root = rootRef.current!;
       const stage = stageRef.current!;
       const q = gsap.utils.selector(stage);
-      const W = () => window.innerWidth;
-      const H = () => window.innerHeight;
-      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const W = () => stage.clientWidth;
+      const H = () => stage.clientHeight;
+      const motion = matchMedia("(prefers-reduced-motion: reduce)");
+      const explicitWingMotion = new URLSearchParams(location.search).get("aleteo") === "1";
+      const animateWings = () => explicitWingMotion || !motion.matches;
 
       ScrollTrigger.config({ ignoreMobileResize: true });
 
       const weather = attachCampusWeather(q(".campus-scene")[0] as HTMLElement);
+      const exterior = q(".campus-view")[0] as HTMLElement;
+      const laboratory = q(".campus-lab")[0] as HTMLElement;
+      const photo = q("[data-photo]")[0] as HTMLElement;
       const bird = q(".bird")[0] as HTMLElement;
       const flip = q(".bird__flip")[0] as HTMLElement;
       const canvas = q(".bird__canvas")[0] as HTMLCanvasElement;
@@ -59,33 +67,33 @@ export default function Story() {
       const firstPose = scenes[0].quetzal;
       const flight: FlightPose = { yaw: restingYaw(firstPose), pitch: 0, bank: 0 };
       let inView = true;
-      let lastBirdTime = -1;
-
-      // Posición final del quetzal: se posa sobre la foto del campus.
-      // Se mide una vez por cada refresh (resize), no en cada cuadro.
-      let perched: QuetzalPose | null = null;
-      const perch = (): QuetzalPose => {
-        if (perched) return perched;
-        const el = q("[data-perch]")[0] as HTMLElement;
-        const r = el.getBoundingClientRect();
-        const s = stage.getBoundingClientRect();
-        return (perched = {
-          x: (r.left - s.left + r.width * 0.78) / W(),
-          y: (r.top - s.top - bird.offsetHeight * 0.18) / H(),
-          r: 0,
-          s: 0.8,
-          sx: -1,
-        });
-      };
-      const clearPerch = () => { perched = null; };
-      ScrollTrigger.addEventListener("refreshInit", clearPerch);
-      const poseOf = (i: number) => (i === scenes.length - 1 ? perch() : scenes[i].quetzal);
+      let birdFrame = 0;
+      let lastFrame = 0;
+      let lastDraw = 0;
+      let wingTime = 0;
+      let weatherVisible = true;
+      let closingPose: RoutePose;
       // En pantallas angostas el texto ocupa la parte de arriba: el quetzal
       // vuela más abajo y más cerca del centro para no taparlo.
       const narrow = () => W() < 700;
       const fitX = (x: number) => (narrow() ? Math.min(0.86, Math.max(0.14, 0.5 + (x - 0.62) * 1.3)) : x);
       const fitY = (y: number) => (narrow() && y < 0.56 ? 0.56 + y * 0.3 : y);
       const px = (pt: Pt, raw = false) => [(raw ? pt[0] : fitX(pt[0])) * W(), (raw ? pt[1] : fitY(pt[1])) * H()] as const;
+      const door = () => {
+        const fit = campusCover(W(), H());
+        return [fit.x + CAMPUS_DOOR.x * fit.scale, fit.y + CAMPUS_DOOR.y * fit.scale] as const;
+      };
+      const doorPosition = (): RoutePose => {
+        const [x, y] = door();
+        return { x: x / W(), y: y / H(), r: -5, s: 0.13, sx: -1, stageCoordinates: true };
+      };
+      const roomEntry = (): RoutePose => ({
+        x: narrow() ? 0.14 : 0.45, y: narrow() ? 0.65 : 0.48, r: -9, s: 0.20, sx: 1, stageCoordinates: true,
+      });
+      const roomFlight = (): RoutePose => ({
+        x: narrow() ? 0.71 : 0.68, y: narrow() ? 0.52 : 0.49, r: -5, s: 0.85, sx: 1, stageCoordinates: true,
+      });
+      const photoPosition = (): RoutePose => closingPose;
 
       const setX = gsap.quickSetter(bird, "x", "px");
       const setY = gsap.quickSetter(bird, "y", "px");
@@ -111,18 +119,38 @@ export default function Story() {
           trigger: root,
           start: "top top",
           end: "bottom bottom",
-          scrub: reduce ? true : 0.8,
+          scrub: motion.matches ? true : 0.8,
           invalidateOnRefresh: true,
         },
       });
 
-      function paintBird() {
-        const time = tl.time();
-        if (!context || !inView || document.hidden || time === lastBirdTime) return;
-        lastBirdTime = time;
-        const fold = easePose((time - 7.55) / 0.33);
-        drawQuetzal(context, flight, reduce ? 0.18 : time, fold);
-        bird.classList.add("has-3d-quetzal");
+      function scheduleBird() {
+        if (context && inView && !document.hidden && !birdFrame) birdFrame = requestAnimationFrame(paintBird);
+      }
+
+      function paintBird(now: number) {
+        birdFrame = 0;
+        if (!context || !inView || document.hidden) return;
+        const activeWings = animateWings();
+        if (lastFrame && activeWings) wingTime += Math.min((now - lastFrame) / 1000, 0.05);
+        lastFrame = now;
+        if (!activeWings || !lastDraw || now - lastDraw >= 30) {
+          const time = tl.time();
+          const enterTuck = easePose((time - 6.23) / 0.29) * (1 - easePose((time - 6.68) / 0.17));
+          const exitTuck = easePose((time - 6.97) / 0.23) * (1 - easePose((time - 7.30) / 0.23));
+          const phase = activeWings ? wingTime : 0.18;
+          drawQuetzal(context, flight, phase, 0.35 * Math.max(enterTuck, exitTuck),
+            activeWings ? 4 * Math.sin(phase * 4.1) : 0);
+          lastDraw = now;
+          bird.classList.add("has-3d-quetzal");
+        }
+        if (activeWings) scheduleBird();
+      }
+
+      function updateBirdActivity() {
+        cancelAnimationFrame(birdFrame);
+        birdFrame = lastFrame = lastDraw = 0;
+        scheduleBird();
       }
 
       // Ayudantes: todos los tweens son fromTo con valores explícitos, así el
@@ -147,9 +175,9 @@ export default function Story() {
       // constante a lo largo de la curva; el ave mira hacia donde va, se ladea
       // según la pendiente y se acerca o aleja (bump) a mitad del trayecto.
       const route = (
-        from: () => QuetzalPose,
+        from: () => RoutePose,
         via: Pt[],
-        to: () => QuetzalPose,
+        to: () => RoutePose,
         at: number,
         dur = 0.72,
         bump = 0.12,
@@ -163,8 +191,7 @@ export default function Story() {
           const k = `${W()}x${H()}:${a.x},${a.y}:${b.x},${b.y}`;
           if (k === key) return;
           key = k;
-          const raw = (v: QuetzalPose) => v === perched;
-          pts = [px([a.x, a.y], raw(a)), ...via.map((v) => px(v)), px([b.x, b.y], raw(b))];
+          pts = [px([a.x, a.y], a.stageCoordinates), ...via.map((v) => px(v)), px([b.x, b.y], b.stageCoordinates)];
           // longitud acumulada, para recorrer la curva a velocidad constante
           lens = [0];
           let prev = pts[0];
@@ -242,23 +269,71 @@ export default function Story() {
       for (let i = 1; i < scenes.length; i++) {
         const at = i - 1;
         const leg = legs[i];
-        if (leg) route(() => poseOf(i - 1), leg.via, () => poseOf(i), at + 0.08, leg.dur, leg.bump);
+        if (leg) route(() => scenes[i - 1].quetzal, leg.via, () => scenes[i].quetzal, at + 0.08, leg.dur, leg.bump);
         textIn(i, at + 0.42);
         if (i < scenes.length - 1) textOut(i, at + 0.97);
       }
 
-      // ---- 8. Registro ----
-      tl.fromTo(
-        ".photo__inner",
-        { clipPath: "inset(100% 0% 0% 0% round 22px)" },
-        { clipPath: "inset(0% 0% 0% 0% round 22px)", duration: 0.35, ease: "power2.out" },
-        7.4,
-      );
+      // Cámara y ave apuntan a la misma puerta de la ilustración exterior.
+      function measureRoute() {
+        const [x, y] = door();
+        exterior.style.transformOrigin = `${x}px ${y}px`;
+        laboratory.style.setProperty("--lab-door", `${x}px ${y}px`);
+        const box = photo.getBoundingClientRect();
+        const stageBox = stage.getBoundingClientRect();
+        closingPose = {
+          x: (box.left - stageBox.left + box.width * 0.78) / W(),
+          y: (box.top - stageBox.top - bird.offsetHeight * 0.18) / H(),
+          r: 0, s: 0.82, sx: -1, stageCoordinates: true,
+        };
+      }
+
+      measureRoute();
+      const roomRadius = () => `${Math.hypot(W(), H())}px`;
+      route(() => scenes[6].quetzal, [[0.72, 0.47], [0.65, 0.57]], doorPosition, 6.05, 0.45, -0.15);
+      tl.fromTo(bird, { opacity: 1 }, { opacity: 0.17, duration: 0.10 }, 6.42);
+      tl.fromTo(exterior, { scale: 1 }, { scale: 1.26, duration: 0.46, ease: "power2.inOut" }, 6.28);
+      tl.fromTo(laboratory, { autoAlpha: 0, "--lab-radius": "0px" }, {
+        autoAlpha: 1,
+        "--lab-radius": roomRadius,
+        duration: 0.26,
+        ease: "power2.inOut",
+      }, 6.46);
+      tl.fromTo(bird, { opacity: 0.17 }, { opacity: 1, duration: 0.14 }, 6.61);
+      route(roomEntry, [], roomFlight, 6.60, 0.25, 0.06);
+
+      // La cámara vuelve a cruzar el marco antes de mostrar el registro.
+      route(roomFlight, [], roomEntry, 6.96, 0.25, 0);
+      tl.fromTo(bird, { opacity: 1 }, { opacity: 0.17, duration: 0.11 }, 7.10);
+      tl.fromTo(laboratory, { autoAlpha: 1, "--lab-radius": roomRadius }, {
+        autoAlpha: 0, "--lab-radius": "0px", duration: 0.33, ease: "power2.inOut",
+      }, LAB_EXIT);
+      tl.fromTo(exterior, { scale: 1.26 }, { scale: 1, duration: 0.50, ease: "power2.inOut" }, 7.06);
+      tl.fromTo(bird, { opacity: 0.17 }, { opacity: 1, duration: 0.14 }, 7.24);
+      route(doorPosition, [[0.68, 0.54]], photoPosition, 7.21, 0.72, 0.10);
+      tl.fromTo(".photo__inner", { clipPath: "inset(100% 0% 0% 0% round 22px)" }, {
+        clipPath: "inset(0% 0% 0% 0% round 22px)", duration: 0.35, ease: "power2.out",
+      }, 7.4);
       tl.set({}, {}, SEGMENTS); // mantiene la última escena hasta el final del scroll
 
+      ScrollTrigger.addEventListener("refreshInit", measureRoute);
+      let campusPhase = "exterior";
+      stage.dataset.campusPhase = campusPhase;
       const sync = () => {
-        weather.setTime(tl.time());
-        paintBird();
+        const time = tl.time();
+        const phase = time < 6.20 || time >= CAMPUS_RETURN ? "exterior" :
+          time < LAB_VISIBLE ? "entry" : time < LAB_EXIT ? "lab" : "exit";
+        if (phase !== campusPhase) {
+          campusPhase = phase;
+          stage.dataset.campusPhase = phase;
+        }
+        const visible = inView && phase !== "lab";
+        if (visible !== weatherVisible) {
+          weatherVisible = visible;
+          weather.setVisible(visible);
+        }
+        weather.setTime(time);
+        scheduleBird();
       };
       tl.eventCallback("onUpdate", sync);
       sync();
@@ -266,12 +341,13 @@ export default function Story() {
       // Fuera de pantalla (ya en la sección de precios) no corre ningún bucle.
       const io = new IntersectionObserver(([e]) => {
         inView = e.isIntersecting;
-        weather.setVisible(inView);
         stage.classList.toggle("is-off", !inView);
-        paintBird();
+        sync();
+        updateBirdActivity();
       });
       io.observe(stage);
-      document.addEventListener("visibilitychange", paintBird);
+      document.addEventListener("visibilitychange", updateBirdActivity);
+      motion.addEventListener("change", updateBirdActivity);
 
       // ---- Depuración (solo en desarrollo): ?t=3.5 congela el recorrido en ese punto
       // y escribe en <body data-overlap> si el quetzal o la barra tapan el texto.
@@ -291,7 +367,7 @@ export default function Story() {
             const text = q(`[data-scene="${i}"]`)[0];
             const birdBox = box(q(".has-3d-quetzal .bird__canvas, .bird:not(.has-3d-quetzal) .quetzal")[0]);
             const nav = box(document.querySelector(".navbar"));
-            const parts = Array.from(text?.querySelectorAll(".line, .hero__title, .hero__facts, .hero__prices, .hero__actions, .photo") ?? []);
+            const parts = Array.from(text?.querySelectorAll(".line, .hero__title, .hero__facts, .hero__prices, .hero__actions") ?? []);
             const hits = parts.filter((p) => hit(birdBox, box(p)) || hit(nav, box(p))).map((p) => p.className);
             const out = parts
               .filter((p) => {
@@ -307,8 +383,11 @@ export default function Story() {
       return () => {
         io.disconnect();
         weather.dispose();
-        ScrollTrigger.removeEventListener("refreshInit", clearPerch);
-        document.removeEventListener("visibilitychange", paintBird);
+        cancelAnimationFrame(birdFrame);
+        ScrollTrigger.removeEventListener("refreshInit", measureRoute);
+        document.removeEventListener("visibilitychange", updateBirdActivity);
+        motion.removeEventListener("change", updateBirdActivity);
+        delete stage.dataset.campusPhase;
         bird.classList.remove("has-3d-quetzal");
       };
     },
@@ -326,7 +405,11 @@ export default function Story() {
       aria-label="Recorrido por las amenazas naturales que aborda el congreso"
     >
       <div ref={stageRef} className="stage">
-        <CampusScene />
+        <div className="campus-view"><CampusScene /></div>
+        <div className="campus-lab" aria-hidden="true">
+          <Image src="/img/laboratorio-sismico.webp" alt="" fill unoptimized />
+          <div className="campus-lab__dark" />
+        </div>
         <div className="grain" aria-hidden />
 
         <div className="copy">
@@ -444,7 +527,7 @@ export default function Story() {
                 </div>
               </div>
             </div>
-            <figure className="photo" data-perch>
+            <figure className="photo" data-photo>
               <div className="photo__inner">
                 <Image
                   src="/img/campus-antigua.webp"

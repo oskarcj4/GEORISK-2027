@@ -29,6 +29,7 @@ export function drawQuetzal(
   { yaw, pitch, bank }: FlightPose,
   time: number,
   fold: number,
+  bob = 0,
 ) {
   const faces: Face[] = [];
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
@@ -118,7 +119,7 @@ export function drawQuetzal(
   faces.sort((a, b) => a.depth - b.depth);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.save();
-  ctx.translate(ctx.canvas.width / 2, ctx.canvas.height / 2);
+  ctx.translate(ctx.canvas.width / 2, ctx.canvas.height / 2 + bob);
   ctx.scale(1.10, 1.10);
   ctx.lineJoin = "round";
   ctx.lineWidth = 0.55;
