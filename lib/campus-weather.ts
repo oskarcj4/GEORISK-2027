@@ -11,7 +11,6 @@ const FOUNTAIN = { x: 799, y: 614 };
 const FIRE_SOURCES = [
   { x: 573, y: 453, scale: 0.65, intensity: 0.72 },
   { x: 989, y: 446, scale: 1.08, intensity: 1 },
-  { x: 1114, y: 588, scale: 0.82, intensity: 0.88 },
 ];
 
 export function campusCover(width: number, height: number) {
