@@ -55,9 +55,9 @@ export const scenes: Scene[] = [
     quetzal: { x: 0.84, y: 0.22, r: -14, s: 0.9, sx: 1 },
   },
   {
-    id: "tsunamis",
-    title: "Tsunamis",
-    body: "Dos costas expuestas. Cómo se genera una ola sísmica y cuánto tiempo queda para responder.",
+    id: "inundaciones",
+    title: "Inundaciones",
+    body: "Cuando el agua supera la capacidad del drenaje, desborda y busca las zonas más bajas. Cómo anticipar crecidas y reducir sus impactos.",
     ink: "#08394A",
     quetzal: { x: 0.8, y: 0.2, r: 4, s: 0.9, sx: -1 },
   },

@@ -1,4 +1,6 @@
 import { easePose } from "./quetzal-flight";
+import { drawCampusCracks } from "./campus-cracks";
+import { drawFountainFlood } from "./fountain-flood";
 
 // Coordenadas medidas sobre facultad-antigua.webp. El mismo ajuste cover se
 // aplica al lienzo y a la ilustración, incluso cuando los lados se recortan.
@@ -18,7 +20,7 @@ export function campusWeather(time: number) {
     easePose((time - start - 0.05) / 0.36) * (1 - easePose((time - start - 0.90) / 0.33));
   return {
     heat: weight(0), rain: weight(1), quake: weight(2), eruption: weight(3),
-    waves: weight(4), fire: weight(5), monitoring: weight(6),
+    flood: weight(4), fire: weight(5), monitoring: weight(6),
   };
 }
 
@@ -188,15 +190,15 @@ function rainfall(ctx: Canvas, strength: number, time: number, gentle: boolean) 
   });
 }
 
-function basinWaves(ctx: Canvas, strength: number, time: number, broad: boolean) {
+function basinWaves(ctx: Canvas, strength: number, time: number) {
   ctx.save();
   ctx.beginPath();
   ctx.ellipse(FOUNTAIN.x, FOUNTAIN.y, 132, 20, 0, 0, TAU);
   ctx.clip();
-  const centerX = FOUNTAIN.x - (broad ? 48 : 0);
+  const centerX = FOUNTAIN.x;
   for (let i = 0; i < 5; i++) {
-    const age = fract(time * (broad ? 0.39 : 0.75) + i / 5);
-    ctx.lineWidth = broad ? 1.6 : 1.1;
+    const age = fract(time * 0.75 + i / 5);
+    ctx.lineWidth = 1.1;
     ctx.strokeStyle = `rgba(225,244,248,${strength * (1 - age) * 0.69})`;
     ctx.beginPath();
     ctx.ellipse(centerX, FOUNTAIN.y, 11 + age * 192, 1.6 + age * 20, 0, 0.12, Math.PI * 0.98);
@@ -218,7 +220,8 @@ function sensors(ctx: Canvas, strength: number, time: number) {
 }
 
 function drawWeather(
-  ctx: Canvas, state: Weather, time: number, eruptionAge: number,
+  ctx: Canvas, state: Weather, time: number, phase: number,
+  ages: { eruption: number; quake: number; flood: number },
   fog: HTMLCanvasElement, ash: HTMLCanvasElement, gentle: boolean,
 ) {
   if (state.heat > 0.005) {
@@ -228,18 +231,13 @@ function drawWeather(
   }
   if (state.rain > 0.005) rainfall(ctx, state.rain, time, gentle);
   if (state.quake > 0.005) {
+    drawCampusCracks(ctx, state.quake, Math.max(ages.quake, (phase - 2.15) * 4));
     const drift = Math.sin(time * 1.6);
     glow(ctx, 400 + drift * 28, 617, 180, 42, "220,202,175", state.quake * (0.25 + drift * 0.06));
     glow(ctx, 1235 + drift * 24, 601, 195, 52, "220,202,175", state.quake * (0.28 - drift * 0.06));
-    basinWaves(ctx, state.quake * 0.72, time, false);
+    basinWaves(ctx, state.quake * 0.72, time);
   }
-  if (state.eruption > 0.005) eruption(ctx, ash, state.eruption, time, eruptionAge, gentle);
-  // La sede está tierra adentro. La fuente ilustra la propagación de ondas;
-  // el tema no se representa como una inundación costera de la facultad.
-  if (state.waves > 0.005) {
-    skyVeil(ctx, "65,144,158", state.waves * 0.12);
-    basinWaves(ctx, state.waves, time, true);
-  }
+  if (state.eruption > 0.005) eruption(ctx, ash, state.eruption, time, ages.eruption, gentle);
   if (state.fire > 0.005) {
     skyVeil(ctx, "187,112,73", state.fire * 0.18);
     glow(ctx, SLOPE_FIRE.x, SLOPE_FIRE.y, 45, 17, "245,125,51", state.fire * 0.74);
@@ -249,8 +247,11 @@ function drawWeather(
     skyVeil(ctx, "43,93,91", state.monitoring * 0.18);
     sensors(ctx, state.monitoring, time);
   }
-  const fountain = (1 - Math.max(state.waves, state.quake * 0.8)) * (gentle ? 0.22 : 0.36);
-  if (fountain > 0.005) basinWaves(ctx, fountain, time * 0.78, false);
+  const fountain = (1 - Math.max(state.flood, state.quake * 0.8)) * (gentle ? 0.22 : 0.36);
+  if (fountain > 0.005) basinWaves(ctx, fountain, time * 0.78);
+  if (state.flood > 0.005) {
+    drawFountainFlood(ctx, state.flood, time, ages.flood, gentle, easePose((phase - 4.56) / 0.38));
+  }
 }
 
 export function attachCampusWeather(scene: HTMLElement) {
@@ -260,7 +261,7 @@ export function attachCampusWeather(scene: HTMLElement) {
   const fog = ctx && smokeTexture([112, 98, 89]);
   const ash = ctx && smokeTexture([82, 75, 82]);
   let frame = 0, last = 0, lastDraw = 0, clock = 0, time = 0;
-  let eruptionAge = 0, quakeAge = 0;
+  const ages = { eruption: 0, quake: 0, flood: 0 };
   let state = campusWeather(time);
   let fit = campusCover(1, 1), ratio = 1, visible = true, paused = false, dirty = true;
   let lastTransform = "";
@@ -283,8 +284,8 @@ export function attachCampusWeather(scene: HTMLElement) {
   }
 
   function cameraTremor(gentle: boolean) {
-    const pulse = 1 - easePose(fract(quakeAge / 4.2) / 0.2);
-    const tremor = gentle ? 0 : state.quake * pulse * Math.sin(quakeAge * 51) * 1.7;
+    const pulse = 1 - easePose(fract(ages.quake / 4.2) / 0.2);
+    const tremor = gentle ? 0 : state.quake * pulse * Math.sin(ages.quake * 51) * 1.7;
     const transform = Math.abs(tremor) > 0.05
       ? `translate(${tremor.toFixed(2)}px, ${(tremor * 0.44).toFixed(2)}px) scale(1.006)`
       : "";
@@ -302,15 +303,16 @@ export function attachCampusWeather(scene: HTMLElement) {
     last = now;
     const step = elapsed * (gentle ? 0.46 : 1);
     clock += step;
-    if (state.eruption > 0.005) eruptionAge += step;
-    if (state.quake > 0.005) quakeAge += step;
+    if (state.eruption > 0.005) ages.eruption += step;
+    if (state.quake > 0.005) ages.quake += step;
+    if (state.flood > 0.005) ages.flood += step;
     if (dirty || !lastDraw || now - lastDraw >= (gentle ? 58 : 30)) {
       dirty = false;
       lastDraw = now;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.setTransform(fit.scale * ratio, 0, 0, fit.scale * ratio, fit.x * ratio, fit.y * ratio);
-      drawWeather(ctx, state, clock, eruptionAge, fog, ash, gentle);
+      drawWeather(ctx, state, clock, time, ages, fog, ash, gentle);
       cameraTremor(gentle);
     }
     schedule();
@@ -319,8 +321,9 @@ export function attachCampusWeather(scene: HTMLElement) {
   function setTime(progress: number) {
     time = progress;
     state = campusWeather(time);
-    if (state.eruption <= 0.005) eruptionAge = 0;
-    if (state.quake <= 0.005) quakeAge = 0;
+    if (state.eruption <= 0.005) ages.eruption = 0;
+    if (state.quake <= 0.005) ages.quake = 0;
+    if (state.flood <= 0.005) ages.flood = 0;
     const intro = 1 - easePose((time - 0.12) / 0.32);
     const dark = Math.max(state.rain, state.eruption, state.monitoring);
     scene.style.setProperty("--campus-intro", String(intro));

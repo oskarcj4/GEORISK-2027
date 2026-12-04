@@ -60,6 +60,7 @@ export default function Story() {
       const laboratory = q(".campus-lab")[0] as HTMLElement;
       const photo = q("[data-photo]")[0] as HTMLElement;
       const bird = q(".bird")[0] as HTMLElement;
+      const drift = q(".bird__drift")[0] as HTMLElement;
       const flip = q(".bird__flip")[0] as HTMLElement;
       const canvas = q(".bird__canvas")[0] as HTMLCanvasElement;
       const context = canvas.getContext("2d");
@@ -73,6 +74,8 @@ export default function Story() {
       let ambientPaused = false;
       let weatherVisible = true;
       let closingPose: RoutePose;
+      let bounds = { width: W(), height: H(), birdWidth: bird.offsetWidth };
+      const anchor = { x: 0, y: 0, scale: 1, rotation: 0 };
       // En pantallas angostas el texto ocupa la parte de arriba: el quetzal
       // vuela más abajo y más cerca del centro para no taparlo.
       const narrow = () => W() < 700;
@@ -99,6 +102,13 @@ export default function Story() {
       const setY = gsap.quickSetter(bird, "y", "px");
       const setR = gsap.quickSetter(bird, "rotation", "deg");
       const setS = gsap.quickSetter(bird, "scale");
+      function setFlightAnchor(x: number, y: number, rotation: number, scale: number) {
+        Object.assign(anchor, { x, y, rotation, scale });
+        setX(x);
+        setY(y);
+        setR(rotation);
+        setS(scale);
+      }
       let facing: number = scenes[0].quetzal.sx;
       const face = (sx: number) => {
         if (sx === facing) return;
@@ -107,10 +117,7 @@ export default function Story() {
       };
       gsap.set(bird, { xPercent: -50, yPercent: -50 });
       const p0 = px([scenes[0].quetzal.x, scenes[0].quetzal.y]);
-      setX(p0[0]);
-      setY(p0[1]);
-      setR(scenes[0].quetzal.r);
-      setS(scenes[0].quetzal.s * (narrow() ? 0.85 : 1));
+      setFlightAnchor(p0[0], p0[1], firstPose.r, firstPose.s * (narrow() ? 0.85 : 1));
       flip.style.transform = `scaleX(${facing})`;
 
       const tl = gsap.timeline({
@@ -125,12 +132,40 @@ export default function Story() {
       });
 
       function scheduleBird() {
-        if (context && inView && !document.hidden && !birdFrame) birdFrame = requestAnimationFrame(paintBird);
+        if (inView && !document.hidden && !birdFrame) birdFrame = requestAnimationFrame(paintBird);
+      }
+
+      function flyWithinChapter(time: number, reduce: boolean, aroundDoor: number): FlightPose {
+        const { width, height, birdWidth } = bounds;
+        const mobile = width < 700;
+        const angle = wingTime * 0.73;
+        const freedom = 1 - aroundDoor;
+        const reachX = Math.min(width * (mobile ? 0.15 : 0.12), 145) * freedom;
+        const reachY = Math.min(height * 0.09, 69) * freedom;
+        const margin = birdWidth * anchor.scale * 0.36 + 10;
+        const minX = Math.min(anchor.x, mobile ? margin : width * (time < 0.25 ? 0.76 : 0.51));
+        const maxX = Math.max(anchor.x, width - margin);
+        const minY = Math.min(anchor.y, mobile ? height * 0.52 : margin + 56);
+        const maxY = Math.max(anchor.y, height - margin - 46);
+        const dx = gsap.utils.clamp(minX, maxX, anchor.x + Math.sin(angle) * reachX) - anchor.x;
+        const dy = gsap.utils.clamp(minY, maxY, anchor.y + Math.sin(angle * 2 - 0.7) * reachY) - anchor.y;
+        const rotation = anchor.rotation * Math.PI / 180;
+        const x = (dx * Math.cos(rotation) + dy * Math.sin(rotation)) / anchor.scale;
+        const y = (-dx * Math.sin(rotation) + dy * Math.cos(rotation)) / anchor.scale;
+        drift.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`;
+        const horizontal = Math.cos(angle);
+        const vertical = Math.cos(angle * 2 - 0.7);
+        const heading = Math.atan2(0.54, -horizontal);
+        return {
+          yaw: turnAngle(flight.yaw, heading, freedom * 0.82),
+          pitch: flight.pitch + vertical * freedom * (reduce ? 0.045 : 0.095),
+          bank: flight.bank + Math.sin(angle) * freedom * (reduce ? 0.06 : 0.14),
+        };
       }
 
       function paintBird(now: number) {
         birdFrame = 0;
-        if (!context || !inView || document.hidden) return;
+        if (!inView || document.hidden) return;
         const reduce = motion.matches;
         const activeWings = !ambientPaused;
         if (lastFrame && activeWings) wingTime += Math.min((now - lastFrame) / 1000, 0.05) * (reduce ? 0.42 : 1);
@@ -139,10 +174,14 @@ export default function Story() {
           const time = tl.time();
           const enterTuck = easePose((time - 6.23) / 0.29) * (1 - easePose((time - 6.68) / 0.17));
           const exitTuck = easePose((time - 6.97) / 0.23) * (1 - easePose((time - 7.30) / 0.23));
-          const fold = Math.max(reduce ? 0.24 : 0, 0.35 * Math.max(enterTuck, exitTuck));
-          drawQuetzal(context, flight, wingTime, fold, reduce ? 0 : 4 * Math.sin(wingTime * 4.1));
+          const aroundDoor = Math.max(enterTuck, exitTuck);
+          const pose = flyWithinChapter(time, reduce, aroundDoor);
+          if (context) {
+            const fold = Math.max(reduce ? 0.24 : 0, 0.35 * aroundDoor);
+            drawQuetzal(context, pose, wingTime, fold, reduce ? 0 : 4 * Math.sin(wingTime * 4.1));
+            bird.classList.add("has-3d-quetzal");
+          }
           lastDraw = now;
-          bird.classList.add("has-3d-quetzal");
         }
         if (activeWings) scheduleBird();
       }
@@ -254,10 +293,7 @@ export default function Story() {
                 const pitch = Math.atan2(dy, Math.abs(dx) + 1e-3) * 0.55 * 180 / Math.PI;
                 rotation += gsap.utils.clamp(-30, 30, pitch * facing) * arc;
               }
-              setX(x);
-              setY(y);
-              setR(rotation);
-              setS((a.s + (b.s - a.s) * p) * (1 + bump * arc) * (narrow() ? 0.85 : 1));
+              setFlightAnchor(x, y, rotation, (a.s + (b.s - a.s) * p) * (1 + bump * arc) * (narrow() ? 0.85 : 1));
             },
           },
           at,
@@ -276,6 +312,7 @@ export default function Story() {
 
       // Cámara y ave apuntan a la misma puerta de la ilustración exterior.
       function measureRoute() {
+        bounds = { width: W(), height: H(), birdWidth: bird.offsetWidth };
         const [x, y] = door();
         exterior.style.transformOrigin = `${x}px ${y}px`;
         laboratory.style.setProperty("--lab-door", `${x}px ${y}px`);
@@ -402,6 +439,7 @@ export default function Story() {
         delete stage.dataset.campusPhase;
         stage.classList.remove("is-ambient-paused");
         bird.classList.remove("has-3d-quetzal");
+        drift.style.removeProperty("transform");
       };
     },
     { scope: stageRef },
@@ -558,11 +596,13 @@ export default function Story() {
         </div>
 
         <div className="bird" aria-hidden>
-          <div className="bird__enter">
-            <div className="bird__flip">
-              <Quetzal />
+          <div className="bird__drift">
+            <div className="bird__enter">
+              <div className="bird__flip">
+                <Quetzal />
+              </div>
+              <canvas className="bird__canvas" width={600} height={370} />
             </div>
-            <canvas className="bird__canvas" width={600} height={370} />
           </div>
         </div>
         <div className="story-playback" role="group" aria-label="Reproducción del recorrido" hidden>
