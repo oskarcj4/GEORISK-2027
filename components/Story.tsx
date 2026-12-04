@@ -20,6 +20,8 @@ gsap.registerPlugin(ScrollTrigger, useGSAP);
 /** Alto de scroll por escena. Más alto = animación más lenta y legible. */
 const SEGMENT_VH = 130;
 const SEGMENTS = scenes.length - 1;
+// La transición ya terminó y el texto todavía está visible en cada parada.
+const STOPS = [0, ...scenes.slice(1, -1).map((_, index) => (index + 0.87) / SEGMENTS), 1];
 const restingYaw = ({ sx }: QuetzalPose) => sx === 1 ? Math.PI - 0.28 : 0.28;
 const CAMPUS_DOOR = { x: 825, y: 548 };
 const LAB_VISIBLE = 6.72;
@@ -36,7 +38,7 @@ const legs: Record<number, { via: Pt[]; dur?: number; bump?: number }> = {
   2: { via: [[0.66, 0.36], [0.62, 0.52], [0.76, 0.62], [0.92, 0.5]], dur: 0.76 }, // bajo las nubes, junto al rayo
   3: { via: [[0.66, 0.34], [0.72, 0.1], [0.92, 0.14]] }, // remonta sobre el corte
   4: { via: [[0.64, 0.46], [0.60, 0.30], [0.74, 0.17]], dur: 0.78, bump: 0.16 },
-  5: { via: [[0.92, 0.46], [0.72, 0.54], [0.62, 0.34]], dur: 0.76, bump: 0.18 }, // roza la cresta de la ola
+  5: { via: [[0.92, 0.46], [0.72, 0.54], [0.62, 0.34]], dur: 0.76, bump: 0.18 }, // pasa cerca de la fuente
   6: { via: [[0.66, 0.42], [0.7, 0.16], [0.88, 0.14]] }, // sube sobre el humo
 };
 
@@ -52,6 +54,7 @@ export default function Story() {
       const W = () => stage.clientWidth;
       const H = () => stage.clientHeight;
       const motion = matchMedia("(prefers-reduced-motion: reduce)");
+      let playback: ReturnType<typeof attachStoryPlayback> | undefined;
 
       ScrollTrigger.config({ ignoreMobileResize: true });
 
@@ -120,6 +123,7 @@ export default function Story() {
       setFlightAnchor(p0[0], p0[1], firstPose.r, firstPose.s * (narrow() ? 0.85 : 1));
       flip.style.transform = `scaleX(${facing})`;
 
+      const nextStop = ScrollTrigger.snapDirectional(STOPS);
       const tl = gsap.timeline({
         defaults: { ease: "none", immediateRender: false },
         scrollTrigger: {
@@ -127,6 +131,17 @@ export default function Story() {
           start: "top top",
           end: "bottom bottom",
           scrub: motion.matches ? true : 0.8,
+          snap: {
+            snapTo: (progress, trigger) => {
+              if (playback?.blocksSnap() || !trigger) return progress;
+              const tolerance = 6 / Math.max(1, trigger.end - trigger.start);
+              return nextStop(progress, trigger.direction, tolerance);
+            },
+            inertia: false,
+            delay: 0.12,
+            duration: motion.matches ? { min: 0.10, max: 0.24 } : { min: 0.42, max: 0.82 },
+            ease: "power2.inOut",
+          },
           invalidateOnRefresh: true,
         },
       });
@@ -373,9 +388,13 @@ export default function Story() {
         scheduleBird();
       };
       tl.eventCallback("onUpdate", sync);
-      const playback = attachStoryPlayback(
+      playback = attachStoryPlayback(
         q(".story-playback")[0] as HTMLElement,
         () => tl.scrollTrigger,
+        () => {
+          const tween = tl.scrollTrigger?.getTween(true);
+          if (tween) tween.kill();
+        },
         (paused) => {
           ambientPaused = paused;
           weather.setPaused(paused);
@@ -389,7 +408,7 @@ export default function Story() {
       const io = new IntersectionObserver(([e]) => {
         inView = e.isIntersecting;
         stage.classList.toggle("is-off", !inView);
-        playback.setVisible(inView);
+        playback?.setVisible(inView);
         sync();
         updateBirdActivity();
       });
@@ -430,7 +449,7 @@ export default function Story() {
       }
       return () => {
         io.disconnect();
-        playback.dispose();
+        playback?.dispose();
         weather.dispose();
         cancelAnimationFrame(birdFrame);
         ScrollTrigger.removeEventListener("refreshInit", measureRoute);

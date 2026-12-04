@@ -1,20 +1,19 @@
-// Projected details use the pixels of the painted courtyard.
+import { easePose } from "./quetzal-flight";
+
 const WIDTH = 1672;
 const HEIGHT = 941;
 const FOUNTAIN_X = 799;
-const BASIN_Y = 613;
+const BASIN_Y = 614;
 const TAU = Math.PI * 2;
 const fract = (value: number) => value - Math.floor(value);
 const seed = (index: number) => fract(Math.sin(index * 78.233 + 17.14) * 43758.5453);
-const ramp = (value: number) => {
-  const t = Math.min(1, Math.max(0, value));
-  return t * t * (3 - 2 * t);
-};
+
+type Canvas = CanvasRenderingContext2D;
 
 const TIERS = [
-  { y: 530, radius: 13, fall: 20 },
-  { y: 550, radius: 22, fall: 25 },
-  { y: 575, radius: 30, fall: 35 },
+  { y: 529, radius: 13, fall: 18 },
+  { y: 550, radius: 22, fall: 22 },
+  { y: 576, radius: 34, fall: 31 },
 ];
 
 const reflectionSources = new WeakMap<HTMLCanvasElement, HTMLImageElement>();
@@ -29,124 +28,189 @@ function campusImage(canvas: HTMLCanvasElement) {
   }
 }
 
-function fallingWater(ctx: CanvasRenderingContext2D, strength: number, time: number, gentle: boolean) {
-  ctx.lineCap = "round";
-  // A local shower catches light on its way down to the top of the fountain.
-  const count = gentle ? 19 : 34;
-  for (let i = 0; i < count; i++) {
-    const x = FOUNTAIN_X - 64 + seed(i + 9) * 134;
-    const y = 315 + fract(seed(i + 23) + time * (0.97 + seed(i + 33) * 0.35)) * 291;
-    const lower = Math.min(607, y + 7 + seed(i + 17) * 24);
-    const fall = lower - y;
-    const opacity = strength * (0.12 + seed(i + 29) * 0.23) * ramp((y - 315) / 82);
-    ctx.strokeStyle = `rgba(213,232,231,${opacity})`;
-    ctx.lineWidth = 0.6 + seed(i + 13) * 0.55;
-    ctx.beginPath();
+function downpour(ctx: Canvas, strength: number, time: number, gentle: boolean) {
+  const shower = ctx.createLinearGradient(0, 337, 0, 608);
+  shower.addColorStop(0, "rgba(221,237,240,0)");
+  shower.addColorStop(0.26, `rgba(203,223,230,${strength * 0.34})`);
+  shower.addColorStop(0.86, `rgba(218,234,236,${strength * 0.62})`);
+  shower.addColorStop(1, "rgba(221,237,240,0)");
+  ctx.strokeStyle = shower;
+  ctx.lineWidth = gentle ? 0.85 : 1.05;
+  ctx.beginPath();
+  for (let i = 0; i < (gentle ? 40 : 72); i++) {
+    const spread = (seed(i + 9) + seed(i + 103) - 1) * 179;
+    const y = 337 + fract(seed(i + 23) + time * (1.75 + seed(i + 33) * 0.55)) * 271;
+    const x = FOUNTAIN_X + spread + (y - 440) * 0.18;
+    const fall = Math.min(608 - y, 10 + seed(i + 17) * 22);
     ctx.moveTo(x, y);
-    ctx.lineTo(x + fall * 0.16, lower);
-    ctx.stroke();
+    ctx.lineTo(x + fall * 0.18, y + fall);
   }
+  ctx.stroke();
+}
 
+function tierWater(ctx: Canvas, strength: number, time: number, gentle: boolean) {
   for (const [index, tier] of TIERS.entries()) {
-    const side = tier.radius * 0.86;
-    const gradient = ctx.createLinearGradient(0, tier.y, 0, tier.y + tier.fall);
-    gradient.addColorStop(0, `rgba(226,241,232,${strength * 0.13})`);
-    gradient.addColorStop(0.25, `rgba(194,221,220,${strength * 0.56})`);
-    gradient.addColorStop(0.83, `rgba(238,245,233,${strength * 0.47})`);
-    gradient.addColorStop(1, "rgba(228,240,232,0)");
-    ctx.strokeStyle = gradient;
-    const strands = gentle ? 4 : 6;
-    for (let j = 0; j < strands; j++) {
-      const direction = j % 2 ? -1 : 1;
-      const x = FOUNTAIN_X + direction * side * (0.48 + j / (strands * 1.8));
-      const drift = direction * (2 + seed(index * 28 + j) * 3);
-      const length = tier.fall * (0.71 + seed(j + 20) * 0.27);
-      const breath = 0.92 + Math.sin(time * 4.1 + j * 2.4) * 0.08;
-      ctx.lineWidth = (1.8 + seed(j + index * 45) * 3.2) * breath;
+    const sheet = ctx.createLinearGradient(0, tier.y, 0, tier.y + tier.fall);
+    sheet.addColorStop(0, `rgba(233,240,231,${strength * 0.68})`);
+    sheet.addColorStop(0.38, `rgba(187,211,208,${strength * 0.66})`);
+    sheet.addColorStop(0.83, `rgba(227,239,229,${strength * 0.52})`);
+    sheet.addColorStop(1, "rgba(233,243,232,0)");
+    ctx.strokeStyle = sheet;
+    const count = gentle ? 6 : 10;
+    for (let i = 0; i < count; i++) {
+      const side = i % 2 ? -1 : 1;
+      const offset = tier.radius * (0.41 + i / (count * 1.52));
+      const x = FOUNTAIN_X + side * offset;
+      const y = tier.y + 3 * (1 - offset / tier.radius);
+      const id = index * 25 + i;
+      const length = tier.fall * (0.77 + seed(id + 20) * 0.27);
+      const drift = side * (2 + seed(id + 64) * 3);
+      ctx.lineWidth = (1.1 + seed(id + 29) * 2.4) * (0.92 + 0.08 * Math.sin(time * 5 + id * 1.6));
       ctx.beginPath();
-      ctx.moveTo(x, tier.y + 1);
-      ctx.quadraticCurveTo(x + drift, tier.y + length * 0.4, x + drift * 1.2, tier.y + length);
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + drift, y + length * 0.42, x + drift * 1.2, y + length);
       ctx.stroke();
     }
   }
 }
 
-function fillBasin(ctx: CanvasRenderingContext2D, strength: number, time: number, fill: number, gentle: boolean) {
+function basin(ctx: Canvas, strength: number, time: number, fill: number, gentle: boolean) {
   ctx.save();
   ctx.beginPath();
-  ctx.ellipse(FOUNTAIN_X, BASIN_Y, 102, 5.7 + fill * 2, 0, 0, TAU);
+  ctx.ellipse(FOUNTAIN_X, BASIN_Y, 105, 5 + fill * 2, 0, 0, TAU);
   ctx.clip();
-  // Keep the painted pedestal in front of the far side of the basin.
+  // El pedestal divide el reflejo y queda por delante del agua.
   ctx.beginPath();
-  ctx.rect(FOUNTAIN_X - 106, BASIN_Y - 10, 84, 20);
-  ctx.rect(FOUNTAIN_X + 22, BASIN_Y - 10, 84, 20);
-  ctx.rect(FOUNTAIN_X - 22, BASIN_Y + 4, 44, 6);
+  ctx.rect(FOUNTAIN_X - 106, BASIN_Y - 9, 84, 18);
+  ctx.rect(FOUNTAIN_X + 22, BASIN_Y - 9, 84, 18);
+  ctx.rect(FOUNTAIN_X - 22, BASIN_Y + 4, 44, 5);
   ctx.clip();
-  const gradient = ctx.createLinearGradient(0, BASIN_Y - 7, 0, BASIN_Y + 8);
-  gradient.addColorStop(0, `rgba(157,194,178,${strength * 0.73})`);
-  gradient.addColorStop(0.47, `rgba(101,144,139,${strength * 0.66})`);
-  gradient.addColorStop(1, `rgba(188,205,180,${strength * 0.64})`);
-  ctx.fillStyle = gradient;
-  ctx.fillRect(FOUNTAIN_X - 106, BASIN_Y - 9, 212, 18);
-  for (let i = 0; i < 6; i++) {
-    const age = fract(i / 6 + time * 0.81);
-    const x = FOUNTAIN_X + (i % 2 ? -58 : 50);
-    ctx.strokeStyle = `rgba(241,244,229,${strength * (1 - age) * 0.64})`;
-    ctx.lineWidth = 1;
+  const fillColor = ctx.createLinearGradient(0, BASIN_Y - 7, 0, BASIN_Y + 8);
+  fillColor.addColorStop(0, `rgba(87,122,118,${strength * 0.67})`);
+  fillColor.addColorStop(0.58, `rgba(130,169,165,${strength * 0.81})`);
+  fillColor.addColorStop(1, `rgba(225,229,185,${strength * 0.78})`);
+  ctx.fillStyle = fillColor;
+  ctx.fillRect(FOUNTAIN_X - 106, BASIN_Y - 8, 212, 16);
+  ctx.lineWidth = 1.1;
+  for (let i = 0; i < 8; i++) {
+    const age = fract(i / 8 + time * 0.87);
+    const x = FOUNTAIN_X + (i % 2 ? -50 : 46);
+    ctx.strokeStyle = `rgba(239,245,230,${strength * (1 - age) * 0.81})`;
     ctx.beginPath();
-    ctx.ellipse(x, BASIN_Y, 4 + age * 43, 0.7 + age * 4.1, 0, 0.08, Math.PI * 0.94);
+    ctx.ellipse(x, BASIN_Y - 1, 4 + age * 52, 0.7 + age * 4.4, 0, 0.09, Math.PI * 0.93);
     ctx.stroke();
   }
   ctx.restore();
 
-  const spill = strength * ramp((fill - 0.27) / 0.5);
+  const spill = strength * easePose((fill - 0.16) / 0.56);
   if (spill <= 0.002) return;
-  const overflow = ctx.createLinearGradient(0, 614, 0, 661);
-  overflow.addColorStop(0, `rgba(223,239,221,${spill * 0.63})`);
-  overflow.addColorStop(0.53, `rgba(167,205,202,${spill * 0.38})`);
-  overflow.addColorStop(1, "rgba(202,220,208,0)");
+  const overflow = ctx.createLinearGradient(0, 615, 0, 657);
+  overflow.addColorStop(0, `rgba(224,236,224,${spill * 0.80})`);
+  overflow.addColorStop(0.53, `rgba(171,193,187,${spill * 0.58})`);
+  overflow.addColorStop(0.94, `rgba(220,234,218,${spill * 0.4})`);
+  overflow.addColorStop(1, "rgba(220,234,218,0)");
   ctx.strokeStyle = overflow;
-  for (let i = 0; i < (gentle ? 7 : 12); i++) {
-    const x = 697 + i * 17.1 + seed(i + 62) * 4;
+  const count = gentle ? 9 : 14;
+  for (let i = 0; i < count; i++) {
+    const side = (i / (count - 1) - 0.5) * 2;
+    const x = FOUNTAIN_X + side * 101 + (seed(i + 62) - 0.5) * 12;
+    const y = 616 + (1 - Math.abs(side)) * 3 + seed(i + 72) * 2;
     const sway = Math.sin(time * 5 + i * 1.7);
-    ctx.lineWidth = 1.6 + seed(i + 85) * 3.6 + sway * 0.35;
+    ctx.lineWidth = 1.15 + seed(i + 85) * 4.4 + sway * 0.45;
     ctx.beginPath();
-    ctx.moveTo(x, 615 + seed(i + 17) * 2.2);
-    ctx.bezierCurveTo(x + 3.5, 630, x - 5, 644, x + sway * 3.2, 655);
+    ctx.moveTo(x, y);
+    ctx.bezierCurveTo(x + side * 7, y + 7, x - side * 5, 641, x + side * 8 + sway * 2.2, 655);
     ctx.stroke();
+  }
+
+  for (let i = 0; i < (gentle ? 10 : 23); i++) {
+    const age = fract(seed(i + 143) + time * (1.6 + seed(i + 164)));
+    const x = FOUNTAIN_X + (seed(i + 98) - 0.5) * 245;
+    const y = 654 - 16 * age * (1 - age) + seed(i + 125) * 6;
+    ctx.fillStyle = `rgba(233,243,223,${spill * Math.sin(age * Math.PI) * 0.69})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 1 + seed(i + 137) * 1.8, 0.45 + age * 0.5, 0, 0, TAU);
+    ctx.fill();
   }
 }
 
-function courtyardRunoff(ctx: CanvasRenderingContext2D, strength: number, fill: number, time: number) {
-  const wet = strength * ramp((fill - 0.18) / 0.52);
-  if (wet <= 0.002) return;
-  const reach = (HEIGHT - 652) * ramp(fill);
-  const width = reach * 1.45;
-  const wash = ctx.createLinearGradient(0, 645, 0, 650 + Math.max(1, reach));
-  wash.addColorStop(0, `rgba(111,145,142,${wet * 0.48})`);
-  wash.addColorStop(0.47, `rgba(105,144,145,${wet * 0.40})`);
-  wash.addColorStop(1, `rgba(147,173,164,${wet * 0.09})`);
-  ctx.fillStyle = wash;
-  ctx.beginPath();
-  ctx.moveTo(711, 649);
-  ctx.bezierCurveTo(722, 666 + reach * 0.18, FOUNTAIN_X - width * 0.45, 644 + reach * 0.63, FOUNTAIN_X - width, 649 + reach);
-  ctx.quadraticCurveTo(FOUNTAIN_X, 640 + reach * 1.13 + Math.sin(time * 2) * 3, FOUNTAIN_X + width * 0.85, 648 + reach);
-  ctx.bezierCurveTo(FOUNTAIN_X + width * 0.52, 640 + reach * 0.71, 867, 660, 897, 652);
-  ctx.closePath();
-  ctx.fill();
+function courtyardRunoff(ctx: Canvas, strength: number, fill: number, time: number, gentle: boolean) {
+  const wet = strength * easePose((fill - 0.12) / 0.74);
+  if (wet <= 0.003) return;
+
+  const reach = 55 + easePose(fill) * 129;
+  const row = (depth: number) => 652 + reach * depth;
+  const spread = 63 + reach * 0.71;
+  const wobble = Math.sin(time * 1.15) * 1.85;
+  const puddle = new Path2D();
+  puddle.moveTo(694, 644);
+  puddle.bezierCurveTo(670, row(0.04), 684, row(0.12), 672, row(0.20));
+  puddle.bezierCurveTo(662, row(0.24), 640, row(0.23), 627, row(0.33));
+  puddle.bezierCurveTo(614, row(0.40), 674, row(0.38), 660, row(0.49));
+  puddle.bezierCurveTo(649, row(0.58), 774 - spread, row(0.66), 790 - spread, row(0.75));
+  puddle.bezierCurveTo(801 - spread, row(0.80), 711, row(0.74), 721, row(0.82));
+  puddle.bezierCurveTo(734, row(0.90), 770, row(0.87), 802, row(0.89));
+  puddle.bezierCurveTo(837, row(0.91), 848, row(1.01), 880, row(1) + wobble);
+  puddle.bezierCurveTo(931, row(0.98), 904, row(0.88), 938, row(0.84));
+  puddle.bezierCurveTo(963, row(0.82), 843 + spread, row(0.78), 816 + spread, row(0.69));
+  puddle.bezierCurveTo(807 + spread, row(0.64), 936, row(0.62), 942, row(0.53));
+  puddle.bezierCurveTo(954, row(0.41), 917, row(0.37), 928, row(0.28));
+  puddle.bezierCurveTo(935, row(0.21), 902, row(0.19), 909, row(0.10));
+  puddle.bezierCurveTo(912, row(0.04), 925, 653, 909, 644);
+  puddle.closePath();
+
+  ctx.save();
+  ctx.clip(puddle);
+  const wetStone = ctx.createLinearGradient(0, 647, 0, row(1));
+  wetStone.addColorStop(0, `rgba(74,101,94,${wet * 0.60})`);
+  wetStone.addColorStop(0.28, `rgba(106,147,147,${wet * 0.43})`);
+  wetStone.addColorStop(0.59, `rgba(129,162,157,${wet * 0.44})`);
+  wetStone.addColorStop(1, `rgba(99,133,126,${wet * 0.26})`);
+  ctx.fillStyle = wetStone;
+  ctx.fillRect(500, 644, 620, reach + 18);
+
+  const image = campusImage(ctx.canvas);
+  if (image) {
+    // Las ondulaciones cortan el reflejo y el fondo sigue mostrando el adoquín.
+    for (let i = 0; i < 13; i++) {
+      const ripple = Math.sin(time * 1.7 + i * 1.2);
+      ctx.save();
+      ctx.translate(FOUNTAIN_X + ripple * (1 + i * 0.28), 662 + i * 7.75);
+      ctx.scale(1, -1);
+      ctx.globalAlpha = wet * (0.083 + ripple * 0.035) * (1 - i * 0.045);
+      ctx.drawImage(image, 547, 642 - i * 13, 504, 13, -258, 0, 516, 8);
+      ctx.restore();
+    }
+  }
+  ctx.strokeStyle = `rgba(66,92,85,${wet * 0.17})`;
+  ctx.lineWidth = 4;
+  ctx.stroke(puddle);
+
+  for (let i = 0; i < (gentle ? 22 : 42); i++) {
+    const travel = fract(seed(i + 173) + time * (0.11 + seed(i + 229) * 0.15));
+    const depth = 0.12 + travel * 0.88;
+    const y = row(depth);
+    const x = FOUNTAIN_X + (seed(i + 187) - 0.5) * (155 + spread * depth * 1.3);
+    const width = (4 + seed(i + 64) * 38) * (0.44 + depth * 0.8);
+    const shine = Math.sin(travel * Math.PI) * (0.41 + seed(i + 66) * 0.53);
+    ctx.strokeStyle = `rgba(226,238,225,${wet * shine})`;
+    ctx.lineWidth = 0.66 + depth * 1.17;
+    ctx.beginPath();
+    ctx.ellipse(x, y, width, (0.7 + seed(i + 201) * 1.55) * depth, 0, i % 2 ? 0.4 : 3.45, i % 2 ? 2.7 : 5.8);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function waterline(x: number, y: number, time: number, gentle: boolean) {
-  const amplitude = gentle ? 1.4 : 3.1;
-  return y + amplitude * (Math.sin(x * 0.013 - time * 1.8) + Math.sin(x * 0.005 + time * 1.0) * 0.7);
+  const amplitude = gentle ? 1.1 : 2.3;
+  return y + amplitude * (Math.sin(x * 0.013 - time * 1.8) + Math.sin(x * 0.005 + time) * 0.7);
 }
 
-function foregroundWater(ctx: CanvasRenderingContext2D, strength: number, time: number, rise: number, gentle: boolean) {
-  if (rise <= 0.003 || strength <= 0.003) return;
-  // The raised viewpoint transitions through water at the lower edge, leaving
-  // the mountain and main facade visible in the same illustration.
-  const y = HEIGHT + 8 - 420 * rise;
-  const alpha = strength * ramp(rise / 0.47);
+function foregroundWater(ctx: Canvas, time: number, rise: number, gentle: boolean) {
+  if (rise <= 0.003) return;
+  const y = HEIGHT + 6 - (gentle ? 274 : 361) * rise;
+  const alpha = easePose(rise / 0.56);
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(-4, waterline(-4, y, time, gentle));
@@ -155,77 +219,60 @@ function foregroundWater(ctx: CanvasRenderingContext2D, strength: number, time: 
   ctx.lineTo(-4, HEIGHT + 4);
   ctx.closePath();
   ctx.clip();
-  const fill = ctx.createLinearGradient(0, y - 5, 0, HEIGHT + 28);
-  fill.addColorStop(0, `rgba(143,182,179,${alpha * 0.31})`);
-  fill.addColorStop(0.23, `rgba(97,142,147,${alpha * 0.48})`);
-  fill.addColorStop(0.67, `rgba(58,111,126,${alpha * 0.64})`);
-  fill.addColorStop(1, `rgba(27,78,99,${alpha * 0.75})`);
+
+  const fill = ctx.createLinearGradient(0, y - 3, 0, HEIGHT + 16);
+  fill.addColorStop(0, `rgba(180,204,187,${alpha * 0.24})`);
+  fill.addColorStop(0.13, `rgba(122,165,158,${alpha * 0.33})`);
+  fill.addColorStop(0.54, `rgba(75,125,126,${alpha * 0.48})`);
+  fill.addColorStop(1, `rgba(48,96,109,${alpha * 0.64})`);
   ctx.fillStyle = fill;
-  ctx.fillRect(0, y - 7, WIDTH, HEIGHT - y + 10);
+  ctx.fillRect(0, y - 6, WIDTH, HEIGHT - y + 8);
 
-  const image = campusImage(ctx.canvas);
-  if (image) {
-    ctx.save();
-    const drift = Math.sin(time * 1.25) * (gentle ? 1.5 : 3.4);
-    ctx.translate(drift, y);
-    ctx.scale(1, -1);
-    const height = y / 0.57;
-    ctx.globalAlpha = alpha * 0.20;
-    ctx.drawImage(image, 0, 0, image.naturalWidth, y * image.naturalHeight / HEIGHT,
-      -12, -height, WIDTH + 24, height);
-    ctx.restore();
-  }
-
-  const ridges = gentle ? 22 : 41;
-  for (let i = 0; i < ridges; i++) {
+  for (let i = 0; i < (gentle ? 19 : 34); i++) {
     const depth = 0.025 + seed(i + 86) * 0.95;
     const row = y + depth * (HEIGHT - y) + Math.sin(i * 1.7 + time * 1.15) * (1 + 2 * depth);
     const x = seed(i + 222) * WIDTH;
-    const length = (24 + 174 * seed(i + 194)) * (0.41 + depth);
-    const shimmer = 0.70 + 0.29 * Math.sin(time * 1.9 + i * 3.1);
-    ctx.strokeStyle = `rgba(231,242,225,${alpha * shimmer * 0.32})`;
-    ctx.lineWidth = 0.5 + depth * 1.9;
+    const length = (28 + 137 * seed(i + 194)) * (0.45 + depth);
+    const shimmer = 0.68 + 0.30 * Math.sin(time * 1.9 + i * 3.1);
+    ctx.strokeStyle = `rgba(226,239,222,${alpha * shimmer * 0.26})`;
+    ctx.lineWidth = 0.6 + depth * 1.75;
     ctx.beginPath();
-    ctx.moveTo(x, row + 3);
-    ctx.bezierCurveTo(x + length * 0.27, row - 4, x + length * 0.68, row - 2, x + length, row + 3);
+    ctx.moveTo(x, row);
+    ctx.quadraticCurveTo(x + length * 0.53, row - 3 * depth, x + length, row + depth);
     ctx.stroke();
   }
   ctx.restore();
 
-  // Broken backlit edge rather than an outlined wall of water.
-  for (let i = 0; i < 33; i++) {
-    const x = i * 51 + seed(i + 111) * 12;
-    const length = 12 + seed(i + 137) * 22;
-    const sparkle = 0.54 + Math.sin(time * 2.7 + i * 2.19) * 0.34;
-    ctx.strokeStyle = `rgba(226,241,225,${alpha * sparkle * 0.52})`;
-    ctx.lineWidth = 0.9;
+  ctx.lineWidth = 1.25;
+  for (let i = 0; i < 39; i++) {
+    const x = i * 44 + seed(i + 111) * 12;
+    const length = 13 + seed(i + 137) * 29;
+    const sparkle = 0.58 + Math.sin(time * 2.7 + i * 2.19) * 0.29;
+    ctx.strokeStyle = `rgba(236,244,225,${alpha * sparkle * 0.58})`;
     ctx.beginPath();
-    ctx.moveTo(x, waterline(x, y, time, gentle) + 0.85);
-    ctx.lineTo(x + length, waterline(x + length, y, time, gentle) + 0.85);
+    ctx.moveTo(x, waterline(x, y, time, gentle) + 1.15);
+    ctx.lineTo(x + length, waterline(x + length, y, time, gentle) + 1.15);
     ctx.stroke();
   }
 }
 
-/**
- * A downpour fills the fountain and spills along the paving. The optical water
- * foreground rises even at rest. An optional transition input can bring it up
- * immediately for rapid navigation between chapters.
- */
 export function drawFountainFlood(
-  ctx: CanvasRenderingContext2D,
+  ctx: Canvas,
   strength: number,
   time: number,
   age: number,
   gentle: boolean,
-  transition = 0,
+  transition: number,
 ) {
-  if (strength <= 0.005) return;
-  const fill = ramp((age + 0.1) / 1.54);
-  const rise = Math.max(ramp((age - 1.22) / 3.2), ramp(transition));
+  const fill = easePose((age + 0.16) / 1.52);
   ctx.save();
-  courtyardRunoff(ctx, strength, fill, time);
-  fillBasin(ctx, strength, time, fill, gentle);
-  fallingWater(ctx, strength, time, gentle);
-  foregroundWater(ctx, strength, time, rise, gentle);
+  ctx.lineCap = "round";
+  if (strength > 0.005) {
+    courtyardRunoff(ctx, strength, fill, time, gentle);
+    basin(ctx, strength, time, fill, gentle);
+    tierWater(ctx, strength, time, gentle);
+    downpour(ctx, strength, time, gentle);
+  }
+  foregroundWater(ctx, time, transition, gentle);
   ctx.restore();
 }

@@ -7,8 +7,14 @@ import { drawFountainFlood } from "./fountain-flood";
 const WIDTH = 1672;
 const HEIGHT = 941;
 const VENT = { x: 866, y: 294 };
-const SLOPE_FIRE = { x: 1080, y: 443 };
-const FOUNTAIN = { x: 827, y: 631 };
+const FOUNTAIN = { x: 799, y: 614 };
+const FIRE_SOURCES = [
+  { x: 573, y: 453, scale: 0.65, intensity: 0.72 },
+  { x: 989, y: 446, scale: 1.08, intensity: 1 },
+  { x: 1114, y: 588, scale: 0.82, intensity: 0.88 },
+  { x: 951, y: 674, scale: 0.69, intensity: 0.75 },
+  { x: 455, y: 701, scale: 0.80, intensity: 0.71 },
+];
 
 export function campusCover(width: number, height: number) {
   const scale = Math.max(width / WIDTH, height / HEIGHT);
@@ -76,17 +82,22 @@ function smokeTexture(color: readonly [number, number, number]) {
   return sprite;
 }
 
-function plume(ctx: Canvas, sprite: HTMLCanvasElement, origin: Point, strength: number, time: number, ash: boolean, gentle: boolean) {
+function plume(
+  ctx: Canvas, sprite: HTMLCanvasElement, origin: Point, strength: number,
+  time: number, ash: boolean, gentle: boolean, scale = 1,
+) {
   const lift = ash ? 278 : 174;
-  const count = gentle ? 23 : 37;
+  const count = Math.ceil((gentle ? 23 : 37) * Math.min(1, scale));
   ctx.save();
   for (let i = count - 1; i >= 0; i--) {
     const age = fract(i / count + time * 0.16 + seed(i + 30) * 0.023);
     const spread = age * (seed(i + 100) - 0.5);
-    const x = origin.x + 255 * age * age + Math.sin(age * 13 + i) * 17 * age + spread * 105;
-    const y = origin.y - lift * age + spread * 44;
-    const radius = 9 + age * (ash ? 83 : 64) + seed(i + 17) * age * 27;
-    ctx.globalAlpha = strength * (ash ? 0.55 : 0.46) * Math.sin(Math.PI * age) * (1 - age * 0.43);
+    const wind = 255 * age * age + Math.sin(age * 13 + i) * 17 * age + spread * 105;
+    const x = origin.x + wind * scale;
+    const y = origin.y + (-lift * age + spread * 44) * scale;
+    const radius = (9 + age * (ash ? 83 : 76) + seed(i + 17) * age * 27) * scale;
+    const density = Math.sin(Math.PI * age) ** (ash ? 1 : 0.74);
+    ctx.globalAlpha = strength * (ash ? 0.55 : 0.60) * density * (1 - age * 0.43);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(i * 1.31 + time * 0.12);
@@ -94,6 +105,63 @@ function plume(ctx: Canvas, sprite: HTMLCanvasElement, origin: Point, strength: 
     ctx.restore();
   }
   ctx.restore();
+}
+
+function firelight(ctx: Canvas, strength: number, time: number, gentle: boolean) {
+  const drift = Math.sin(time * 2.2);
+  glow(ctx, 5, -1, 56, 12, "56,32,23", strength * 0.37);
+  glow(ctx, 2, -5, 44, 21, "214,96,42", strength * (0.43 + drift * 0.09));
+  glow(ctx, 0, -2, 24, 7, "241,155,61", strength * (0.65 + drift * 0.08));
+  const color = ctx.createLinearGradient(0, 4, 0, -21);
+  color.addColorStop(0, `rgba(249,221,159,${strength * 0.98})`);
+  color.addColorStop(0.28, `rgba(241,151,59,${strength * 0.93})`);
+  color.addColorStop(0.66, `rgba(209,80,34,${strength * 0.79})`);
+  color.addColorStop(1, `rgba(143,69,44,${strength * 0.19})`);
+  ctx.fillStyle = color;
+
+  for (let i = 0; i < (gentle ? 6 : 11); i++) {
+    const sway = Math.sin(time * (3.2 + seed(i + 89) * 4.6) + i * 2.2);
+    const height = (5 + seed(i + 14) * (gentle ? 11 : 20)) * (0.72 + sway * 0.26);
+    const x = (seed(i + 123) - 0.5) * 60;
+    const y = (seed(i + 156) - 0.54) * 9;
+    const spread = 1.3 + seed(i + 14) * 2.9;
+    const tip = x + height * (0.30 + sway * 0.13);
+    ctx.globalAlpha = 0.74 + sway * 0.19;
+    ctx.beginPath();
+    ctx.moveTo(x - spread, y);
+    ctx.quadraticCurveTo(x - spread * 1.6, y - height * 0.4, tip, y - height);
+    ctx.bezierCurveTo(tip - spread, y - height * 0.43, x + spread * 2.1, y - height * 0.24, x + spread, y + 1);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  for (let i = 0; i < (gentle ? 7 : 17); i++) {
+    const age = fract(time * (0.52 + seed(i + 73) * 0.55) + seed(i + 163));
+    const x = (seed(i + 177) - 0.5) * 38 + 64 * age * age + Math.sin(i + age * 8) * 5 * age;
+    const y = -8 - age * (35 + seed(i + 201) * 85);
+    const spark = Math.sin(Math.PI * age) * (0.64 + 0.30 * Math.sin(time * 4.4 + i * 2.04));
+    ctx.lineWidth = 0.75 + seed(i + 109) * 0.61;
+    ctx.strokeStyle = `rgba(255,192,92,${strength * spark * 0.93})`;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + age * 1.45, y - 1.1 - seed(i + 159) * 1.5);
+    ctx.stroke();
+  }
+}
+
+function hillsideFire(ctx: Canvas, sprite: HTMLCanvasElement, strength: number, time: number, gentle: boolean) {
+  skyVeil(ctx, "107,83,75", strength * 0.24);
+  for (const [i, source] of FIRE_SOURCES.entries()) {
+    const clock = time + i * 0.81;
+    const intensity = strength * source.intensity;
+    plume(ctx, sprite, source, intensity, clock, false, gentle, source.scale);
+    ctx.save();
+    ctx.translate(source.x, source.y);
+    ctx.scale(source.scale, source.scale);
+    firelight(ctx, intensity, clock, gentle);
+    ctx.restore();
+  }
 }
 
 const lava = [
@@ -193,15 +261,14 @@ function rainfall(ctx: Canvas, strength: number, time: number, gentle: boolean) 
 function basinWaves(ctx: Canvas, strength: number, time: number) {
   ctx.save();
   ctx.beginPath();
-  ctx.ellipse(FOUNTAIN.x, FOUNTAIN.y, 132, 20, 0, 0, TAU);
+  ctx.ellipse(FOUNTAIN.x, FOUNTAIN.y, 103, 6.5, 0, 0, TAU);
   ctx.clip();
-  const centerX = FOUNTAIN.x;
   for (let i = 0; i < 5; i++) {
     const age = fract(time * 0.75 + i / 5);
-    ctx.lineWidth = 1.1;
+    ctx.lineWidth = 0.85;
     ctx.strokeStyle = `rgba(225,244,248,${strength * (1 - age) * 0.69})`;
     ctx.beginPath();
-    ctx.ellipse(centerX, FOUNTAIN.y, 11 + age * 192, 1.6 + age * 20, 0, 0.12, Math.PI * 0.98);
+    ctx.ellipse(FOUNTAIN.x + (i % 2 ? -46 : 45), FOUNTAIN.y, 5 + age * 63, 1 + age * 4.5, 0, 0.12, Math.PI * 0.98);
     ctx.stroke();
   }
   ctx.restore();
@@ -232,25 +299,20 @@ function drawWeather(
   if (state.rain > 0.005) rainfall(ctx, state.rain, time, gentle);
   if (state.quake > 0.005) {
     drawCampusCracks(ctx, state.quake, Math.max(ages.quake, (phase - 2.15) * 4));
-    const drift = Math.sin(time * 1.6);
-    glow(ctx, 400 + drift * 28, 617, 180, 42, "220,202,175", state.quake * (0.25 + drift * 0.06));
-    glow(ctx, 1235 + drift * 24, 601, 195, 52, "220,202,175", state.quake * (0.28 - drift * 0.06));
-    basinWaves(ctx, state.quake * 0.72, time);
+    basinWaves(ctx, state.quake * 0.49, time);
   }
   if (state.eruption > 0.005) eruption(ctx, ash, state.eruption, time, ages.eruption, gentle);
-  if (state.fire > 0.005) {
-    skyVeil(ctx, "187,112,73", state.fire * 0.18);
-    glow(ctx, SLOPE_FIRE.x, SLOPE_FIRE.y, 45, 17, "245,125,51", state.fire * 0.74);
-    plume(ctx, fog, SLOPE_FIRE, state.fire, time + 0.72, false, gentle);
+  const fountain = (1 - Math.max(state.flood, state.quake * 0.8)) * (gentle ? 0.22 : 0.36);
+  if (fountain > 0.005) basinWaves(ctx, fountain, time * 0.78);
+  const risingWater = easePose((phase - 4.87) / 0.18) * (1 - easePose((phase - 5.05) / 0.30));
+  if (state.flood > 0.005 || risingWater > 0.005) {
+    skyVeil(ctx, "91,114,120", state.flood * 0.14);
+    drawFountainFlood(ctx, state.flood, time, ages.flood, gentle, risingWater);
   }
+  if (state.fire > 0.005) hillsideFire(ctx, fog, state.fire, time, gentle);
   if (state.monitoring > 0.005) {
     skyVeil(ctx, "43,93,91", state.monitoring * 0.18);
     sensors(ctx, state.monitoring, time);
-  }
-  const fountain = (1 - Math.max(state.flood, state.quake * 0.8)) * (gentle ? 0.22 : 0.36);
-  if (fountain > 0.005) basinWaves(ctx, fountain, time * 0.78);
-  if (state.flood > 0.005) {
-    drawFountainFlood(ctx, state.flood, time, ages.flood, gentle, easePose((phase - 4.56) / 0.38));
   }
 }
 
@@ -258,7 +320,7 @@ export function attachCampusWeather(scene: HTMLElement) {
   const canvas = scene.querySelector<HTMLCanvasElement>(".campus-weather")!;
   const ctx = canvas.getContext("2d");
   const media = matchMedia("(prefers-reduced-motion: reduce)");
-  const fog = ctx && smokeTexture([112, 98, 89]);
+  const fog = ctx && smokeTexture([101, 89, 84]);
   const ash = ctx && smokeTexture([82, 75, 82]);
   let frame = 0, last = 0, lastDraw = 0, clock = 0, time = 0;
   const ages = { eruption: 0, quake: 0, flood: 0 };
@@ -285,9 +347,9 @@ export function attachCampusWeather(scene: HTMLElement) {
 
   function cameraTremor(gentle: boolean) {
     const pulse = 1 - easePose(fract(ages.quake / 4.2) / 0.2);
-    const tremor = gentle ? 0 : state.quake * pulse * Math.sin(ages.quake * 51) * 1.7;
+    const tremor = gentle ? 0 : state.quake * pulse * Math.sin(ages.quake * 51) * 0.72;
     const transform = Math.abs(tremor) > 0.05
-      ? `translate(${tremor.toFixed(2)}px, ${(tremor * 0.44).toFixed(2)}px) scale(1.006)`
+      ? `translate(${tremor.toFixed(2)}px, ${(tremor * 0.44).toFixed(2)}px) scale(1.0015)`
       : "";
     if (transform !== lastTransform) {
       scene.style.transform = transform;
@@ -329,8 +391,8 @@ export function attachCampusWeather(scene: HTMLElement) {
     scene.style.setProperty("--campus-intro", String(intro));
     scene.style.setProperty("--campus-light", String((1 - dark) * (1 - intro)));
     scene.style.setProperty("--campus-dark", String(dark));
-    scene.style.setProperty("--campus-saturation", String(1 - 0.39 * state.rain - 0.13 * state.eruption));
-    scene.style.setProperty("--campus-exposure", String(1 - 0.17 * state.rain - 0.05 * state.eruption));
+    scene.style.setProperty("--campus-saturation", String(1 - 0.39 * state.rain - 0.13 * state.eruption - 0.08 * state.flood));
+    scene.style.setProperty("--campus-exposure", String(1 - 0.17 * state.rain - 0.05 * state.eruption - 0.05 * state.flood));
     dirty = true;
     schedule();
   }

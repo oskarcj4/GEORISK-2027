@@ -1,7 +1,6 @@
 import Story from "@/components/Story";
 import Navbar from "@/components/Navbar";
 import Pricing from "@/components/Pricing";
-import SmoothScroll from "@/components/SmoothScroll";
 import Splash from "@/components/Splash";
 import { scenes } from "@/lib/scenes";
 
@@ -13,7 +12,6 @@ export default function Home() {
   return (
     <>
       <Splash />
-      <SmoothScroll />
       <Navbar />
       <main>
         <Story />

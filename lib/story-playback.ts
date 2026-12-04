@@ -3,6 +3,7 @@ type ScrollRange = { start: number; end: number };
 export function attachStoryPlayback(
   controls: HTMLElement,
   range: () => ScrollRange | undefined,
+  cancelSnap: () => void,
   setAmbientPaused: (paused: boolean) => void,
 ) {
   const tour = controls.querySelector<HTMLButtonElement>("[data-tour]")!;
@@ -14,6 +15,7 @@ export function attachStoryPlayback(
   let frame = 0;
   let lastFrame = 0;
   let position = 0;
+  let stoppedAt: number | undefined;
 
   function updateControls() {
     tour.textContent = playing ? "Pausar recorrido" : "Reproducir recorrido";
@@ -28,6 +30,7 @@ export function attachStoryPlayback(
   function stop() {
     if (!playing) return;
     playing = false;
+    stoppedAt = window.scrollY;
     cancelFrame();
     updateControls();
   }
@@ -72,6 +75,8 @@ export function attachStoryPlayback(
     const bounds = range();
     if (!bounds || bounds.end <= bounds.start) return;
     setPaused(false);
+    cancelSnap();
+    stoppedAt = undefined;
     const current = window.scrollY;
     seek(current < bounds.start || current >= bounds.end - 3 ? bounds.start : current);
     playing = true;
@@ -83,6 +88,7 @@ export function attachStoryPlayback(
   const onVisibility = () => document.hidden ? cancelFrame() : schedule();
   const onScroll = () => {
     if (playing && Math.abs(window.scrollY - position) > 3) stop();
+    if (stoppedAt !== undefined && Math.abs(window.scrollY - stoppedAt) > 4) stoppedAt = undefined;
   };
   const onTouch = (event: TouchEvent) => {
     if (!(event.target instanceof Node && controls.contains(event.target))) stop();
@@ -102,6 +108,9 @@ export function attachStoryPlayback(
   controls.hidden = false;
 
   return {
+    blocksSnap() {
+      return playing || stoppedAt !== undefined;
+    },
     setVisible(value: boolean) {
       visible = value;
       if (visible) schedule();
