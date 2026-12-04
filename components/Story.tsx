@@ -11,12 +11,14 @@ import Worlds from "./Worlds";
 import { scenes, type QuetzalPose, type Reveal } from "@/lib/scenes";
 import { event } from "@/lib/event";
 import { formatQ, tickets } from "@/lib/tickets";
+import { drawQuetzal, easePose, turnAngle, type FlightPose } from "@/lib/quetzal-flight";
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
 /** Alto de scroll por escena. Más alto = animación más lenta y legible. */
 const SEGMENT_VH = 130;
 const SEGMENTS = scenes.length - 1;
+const restingYaw = ({ sx }: QuetzalPose) => sx === 1 ? Math.PI - 0.28 : 0.28;
 
 /** Zigzag de la falla: la escena del sismo se abre como una grieta. */
 const zig = [0, 3, -2, 4, -3, 2, 0];
@@ -69,6 +71,12 @@ export default function Story() {
       const worlds = q(".world") as HTMLElement[];
       const bird = q(".bird")[0] as HTMLElement;
       const flip = q(".bird__flip")[0] as HTMLElement;
+      const canvas = q(".bird__canvas")[0] as HTMLCanvasElement;
+      const context = canvas.getContext("2d");
+      const firstPose = scenes[0].quetzal;
+      const flight: FlightPose = { yaw: restingYaw(firstPose), pitch: 0, bank: 0 };
+      let inView = true;
+      let lastBirdTime = -1;
 
       // Posición final del quetzal: se posa sobre la foto del campus.
       // Se mide una vez por cada refresh (resize), no en cada cuadro.
@@ -86,7 +94,8 @@ export default function Story() {
           sx: -1,
         });
       };
-      ScrollTrigger.addEventListener("refreshInit", () => (perched = null));
+      const clearPerch = () => { perched = null; };
+      ScrollTrigger.addEventListener("refreshInit", clearPerch);
       const poseOf = (i: number) => (i === scenes.length - 1 ? perch() : scenes[i].quetzal);
       // En pantallas angostas el texto ocupa la parte de arriba: el quetzal
       // vuela más abajo y más cerca del centro para no taparlo.
@@ -123,6 +132,15 @@ export default function Story() {
           invalidateOnRefresh: true,
         },
       });
+
+      function paintBird() {
+        const time = tl.time();
+        if (!context || !inView || document.hidden || time === lastBirdTime) return;
+        lastBirdTime = time;
+        const fold = easePose((time - 7.55) / 0.33);
+        drawQuetzal(context, flight, reduce ? 0.18 : time, fold);
+        bird.classList.add("has-3d-quetzal");
+      }
 
       // Ayudantes: todos los tweens son fromTo con valores explícitos, así el
       // scroll hacia atrás devuelve exactamente cada estado anterior.
@@ -213,15 +231,24 @@ export default function Story() {
               const [x1, y1] = at2(Math.max(0, u - 0.01));
               const dx = x2 - x1;
               const dy = y2 - y1;
-              // mira hacia donde vuela; en los extremos respeta la pose de la escena
-              if (p < 0.04) face(a.sx);
-              else if (p > 0.9) face(b.sx);
-              else if (Math.abs(dx) > 2) face(dx > 0 ? 1 : -1);
               const arc = Math.sin(Math.PI * p);
-              const pitch = gsap.utils.clamp(-30, 30, ((Math.atan2(dy, Math.abs(dx) + 1e-3) * 180) / Math.PI) * 0.55 * facing);
+              let rotation = a.r + (b.r - a.r) * p;
+              if (context) {
+                const key = Math.atan2(0.34 + 0.18 * arc, -dx / (Math.hypot(dx, dy) || 1));
+                const enter = turnAngle(restingYaw(a), key, easePose(p / 0.24));
+                flight.yaw = turnAngle(enter, restingYaw(b), easePose((p - 0.75) / 0.25));
+                flight.pitch = gsap.utils.clamp(-0.34, 0.34, Math.atan2(dy, Math.abs(dx) + 1e-3) * 0.38) * arc;
+                flight.bank = Math.sin(flight.yaw * 2) * 0.32 * arc;
+              } else {
+                if (p < 0.04) face(a.sx);
+                else if (p > 0.9) face(b.sx);
+                else if (Math.abs(dx) > 2) face(dx > 0 ? 1 : -1);
+                const pitch = Math.atan2(dy, Math.abs(dx) + 1e-3) * 0.55 * 180 / Math.PI;
+                rotation += gsap.utils.clamp(-30, 30, pitch * facing) * arc;
+              }
               setX(x);
               setY(y);
-              setR(a.r + (b.r - a.r) * p + pitch * arc);
+              setR(rotation);
               setS((a.s + (b.s - a.s) * p) * (1 + bump * arc) * (narrow() ? 0.85 : 1));
             },
           },
@@ -231,6 +258,10 @@ export default function Story() {
 
       // ---- Transición entre mundos: cada escena entra con su propia forma ----
       textOut(0, 0.02);
+      if (!reduce) {
+        tl.fromTo(".is-first .campus-artwork", { scale: 1 }, { scale: 1.05, svgOrigin: "800 450", duration: 0.66 }, 0);
+        tl.fromTo(".w-antigua--warm .campus-artwork", { scale: 1.05 }, { scale: 1, svgOrigin: "800 450", duration: 0.95 }, 7);
+      }
       for (let i = 1; i < scenes.length; i++) {
         const t0 = i - 1;
         const prev = worlds[i - 1];
@@ -274,6 +305,9 @@ export default function Story() {
 
       // ---- 1. Cambio climático: el sol sube y crece, el termómetro se llena ----
       tl.fromTo(".cl-sun-group", { y: 140, scale: 0.7, svgOrigin: "1180 330" }, { y: 0, scale: 1, duration: 0.6, ease: "power2.out" }, 0.1);
+      if (!reduce) {
+        tl.fromTo(".cl-solar-detail", { rotation: -18 }, { rotation: 9, svgOrigin: "1180 330", duration: 0.73, ease: "sine.inOut" }, 0.15);
+      }
       tl.fromTo(".cl-mercury", { scaleY: 0.12, transformOrigin: "50% 100%" }, { scaleY: 1, duration: 0.6, ease: "power1.inOut" }, 0.35);
 
       // ---- 2. Tormenta: las nubes se cierran, cae el rayo, el río crece ----
@@ -316,6 +350,9 @@ export default function Story() {
       tl.fromTo(".fi-heli", { x: 520 }, { x: -1500, duration: 1.2, ease: "none" }, 5.3);
 
       // ---- 7. Resiliencia: la red de sensores se enciende ----
+      if (!reduce) {
+        tl.fromTo(".re-sat-model", { rotation: -23, scale: 0.83 }, { rotation: 8, scale: 1, svgOrigin: "0 0", duration: 0.85, ease: "sine.inOut" }, 6.05);
+      }
       tl.fromTo(".re-links path", { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.15, stagger: 0.08 }, 6.4);
       draw(".re-pulse", 6.3, 0.6);
 
@@ -352,13 +389,19 @@ export default function Story() {
             stage.classList.toggle(cls, on);
           }
         }
+        paintBird();
       };
       tl.eventCallback("onUpdate", sync);
       sync();
 
       // Fuera de pantalla (ya en la sección de precios) no corre ningún bucle.
-      const io = new IntersectionObserver(([e]) => stage.classList.toggle("is-off", !e.isIntersecting));
+      const io = new IntersectionObserver(([e]) => {
+        inView = e.isIntersecting;
+        stage.classList.toggle("is-off", !inView);
+        paintBird();
+      });
       io.observe(stage);
+      document.addEventListener("visibilitychange", paintBird);
 
       // ---- Depuración (solo en desarrollo): ?t=3.5 congela el recorrido en ese punto
       // y escribe en <body data-overlap> si el quetzal o la barra tapan el texto.
@@ -376,7 +419,7 @@ export default function Story() {
               !!a && !!b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
             const i = Math.ceil(Number(t));
             const text = q(`[data-scene="${i}"]`)[0];
-            const birdBox = box(q(".quetzal")[0]);
+            const birdBox = box(q(".has-3d-quetzal .bird__canvas, .bird:not(.has-3d-quetzal) .quetzal")[0]);
             const nav = box(document.querySelector(".navbar"));
             const parts = Array.from(text?.querySelectorAll(".line, .hero__title, .hero__facts, .hero__prices, .hero__actions, .photo") ?? []);
             const hits = parts.filter((p) => hit(birdBox, box(p)) || hit(nav, box(p))).map((p) => p.className);
@@ -391,7 +434,12 @@ export default function Story() {
           }, 2200);
         }
       }
-      return () => io.disconnect();
+      return () => {
+        io.disconnect();
+        ScrollTrigger.removeEventListener("refreshInit", clearPerch);
+        document.removeEventListener("visibilitychange", paintBird);
+        bird.classList.remove("has-3d-quetzal");
+      };
     },
     { scope: stageRef },
   );
@@ -548,10 +596,11 @@ export default function Story() {
         </div>
 
         <div className="bird" aria-hidden>
-          <div className="bird__flip">
-            <div className="bird__enter">
+          <div className="bird__enter">
+            <div className="bird__flip">
               <Quetzal />
             </div>
+            <canvas className="bird__canvas" width={600} height={370} />
           </div>
         </div>
       </div>

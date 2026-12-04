@@ -150,389 +150,46 @@ function World({ i, children, className }: WorldProps) {
 }
 
 // ---------------------------------------------------------------------------
-// 0 y 8 · Antigua: Volcán de Agua, Acatenango y Fuego, con el Arco de Santa Catalina
-// ---------------------------------------------------------------------------
+// 0 y 8 · Campus Antigua: la ilustración original se mantiene como un solo plano.
 
 function Antigua({ i, warm }: { i: number; warm?: boolean }) {
-  const p = warm ? "an8" : "an0";
-  const c = warm
-    ? {
-        s0: "#FCE3C8",
-        s1: "#F9C9A8",
-        s2: "#F4A88A",
-        v0: "#B98AB0",
-        v1: "#5B3D6E",
-        far: "#C79AB5",
-        h0: "#5E9F7E",
-        h1: "#2F6F57",
-        sun: "#FFD39A",
-      }
-    : {
-        s0: "#DCE9FB",
-        s1: "#EAE4FA",
-        s2: "#FBE3DA",
-        v0: "#A9AEDC",
-        v1: "#3E4C8E",
-        far: "#BFB8E2",
-        h0: "#6DB496",
-        h1: "#2E7A5E",
-        sun: "#FFE9C7",
-      };
+  const id = warm ? "campus-final" : "campus-inicio";
+  const tone = warm ? "#FCE3C8" : "#E7EDFB";
   return (
     <World i={i} className={`w-antigua${warm ? " w-antigua--warm" : ""}`}>
       <defs>
-        <linearGradient id={`${p}-sky`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={c.s0} />
-          <stop offset=".55" stopColor={c.s1} />
-          <stop offset="1" stopColor={c.s2} />
+        <linearGradient id={`${id}-side`} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor={tone} stopOpacity=".99" />
+          <stop offset="31%" stopColor={tone} stopOpacity=".94" />
+          <stop offset="50%" stopColor={tone} stopOpacity=".35" />
+          <stop offset="68%" stopColor={tone} stopOpacity="0" />
         </linearGradient>
-        <radialGradient id={`${p}-sun`} cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stopColor="#fff" stopOpacity=".95" />
-          <stop offset=".25" stopColor={c.sun} stopOpacity=".8" />
-          <stop offset="1" stopColor={c.sun} stopOpacity="0" />
-        </radialGradient>
-        <linearGradient id={`${p}-agua`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={c.v0} />
-          <stop offset="1" stopColor={c.v1} />
+        <linearGradient id={`${id}-hero`} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor={tone} stopOpacity=".72" />
+          <stop offset="34%" stopColor={tone} stopOpacity=".66" />
+          <stop offset="52%" stopColor={tone} stopOpacity=".54" />
+          <stop offset="68%" stopColor={tone} stopOpacity="0" />
         </linearGradient>
-        <linearGradient id={`${p}-shade`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#1A2350" stopOpacity="0" />
-          <stop offset="1" stopColor="#1A2350" stopOpacity=".35" />
+        <linearGradient id={`${id}-top`} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor={tone} />
+          <stop offset="43%" stopColor={tone} stopOpacity=".95" />
+          <stop offset="63%" stopColor={tone} stopOpacity=".42" />
+          <stop offset="79%" stopColor={tone} stopOpacity="0" />
         </linearGradient>
-        <linearGradient id={`${p}-mist`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#fff" stopOpacity="0" />
-          <stop offset=".5" stopColor="#fff" stopOpacity=".55" />
-          <stop offset="1" stopColor="#fff" stopOpacity="0" />
-        </linearGradient>
-        <linearGradient id={`${p}-h0`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={c.h0} />
-          <stop offset="1" stopColor={c.h1} />
-        </linearGradient>
-        <linearGradient id={`${p}-arch`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#F9D35E" />
-          <stop offset="1" stopColor="#E8A92C" />
-        </linearGradient>
-        <linearGradient id={`${p}-archin`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#4A2E17" />
-          <stop offset="1" stopColor="#8C5F34" />
-        </linearGradient>
-        <linearGradient id={`${p}-archlight`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#7A3E08" stopOpacity=".22" />
-          <stop offset=".45" stopColor="#7A3E08" stopOpacity="0" />
-          <stop offset="1" stopColor="#FFF6D8" stopOpacity=".25" />
-        </linearGradient>
-        <radialGradient id={`${p}-cloud`} cx=".5" cy=".6" r=".5">
-          <stop offset="0" stopColor="#fff" stopOpacity=".95" />
-          <stop offset="1" stopColor="#fff" stopOpacity="0" />
-        </radialGradient>
       </defs>
-      <rect width={W} height={H} fill={`url(#${p}-sky)`} />
-      <g className="layer" data-depth="0.05">
-        <circle
-          className="an-sun"
-          cx="1180"
-          cy="560"
-          r="420"
-          fill={`url(#${p}-sun)`}
-        />
-      </g>
-
-      {/* nubes altas y una bandada que cruza: vida en el cielo */}
-      <g className="layer an-sky" data-depth="0.12">
-        <g className="an-cloud">
-          <ellipse
-            cx="300"
-            cy="230"
-            rx="190"
-            ry="44"
-            fill={`url(#${p}-cloud)`}
-          />
-          <ellipse
-            cx="380"
-            cy="210"
-            rx="120"
-            ry="40"
-            fill={`url(#${p}-cloud)`}
+      <rect width={W} height={H} fill={tone} />
+      <g className="layer" data-depth=".22">
+        <g className="campus-artwork">
+          <image
+            href="/img/facultad-antigua.webp"
+            x="-42" y="-30" width="1684" height="960"
+            preserveAspectRatio="xMidYMid slice"
           />
         </g>
-        <g className="an-cloud an-cloud--2">
-          <ellipse
-            cx="1240"
-            cy="170"
-            rx="160"
-            ry="36"
-            fill={`url(#${p}-cloud)`}
-          />
-          <ellipse
-            cx="1180"
-            cy="186"
-            rx="110"
-            ry="30"
-            fill={`url(#${p}-cloud)`}
-          />
-        </g>
-        <g
-          className="an-flock"
-          fill="none"
-          stroke="#3A4A7A"
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          opacity=".55"
-        >
-          {[
-            [0, 0, 1],
-            [-34, 18, 0.8],
-            [-60, -10, 0.7],
-            [-92, 26, 0.6],
-            [-118, 4, 0.55],
-          ].map(([dx, dy, k], j) => (
-            <path
-              key={j}
-              className="an-wing"
-              style={{ animationDelay: `${-j * 0.17}s` }}
-              d={`M${-12 * k + dx} ${dy}q${6 * k} ${-7 * k} ${12 * k} 0q${6 * k} ${-7 * k} ${12 * k} 0`}
-            />
-          ))}
-        </g>
       </g>
-
-      {/* Acatenango y Fuego, al fondo a la derecha */}
-      <g className="layer" data-depth="0.25">
-        <path
-          d="M900 900 C1040 780 1160 620 1230 586 Q1262 572 1290 590 C1330 610 1360 640 1400 640 Q1420 616 1440 612 C1500 660 1580 760 1700 900Z"
-          fill={c.far}
-        />
-        <g className="an-fuego-smoke" fill="#F2EEF6" opacity=".6">
-          <circle cx="1436" cy="596" r="10" />
-          <circle cx="1446" cy="580" r="14" />
-          <circle cx="1460" cy="564" r="18" />
-        </g>
-      </g>
-
-      {/* Volcán de Agua */}
-      <g className="layer" data-depth="0.45">
-        <path
-          d="M-60 900 C180 790 400 590 560 520 Q620 494 680 520 C840 590 1060 790 1300 900Z"
-          fill={`url(#${p}-agua)`}
-        />
-        <path
-          d="M620 506 Q650 510 680 520 C840 590 1060 790 1300 900 L860 900 C800 760 700 600 620 506Z"
-          fill={`url(#${p}-shade)`}
-        />
-        <g
-          stroke="#fff"
-          strokeOpacity=".22"
-          strokeWidth="3"
-          fill="none"
-          strokeLinecap="round"
-        >
-          <path d="M600 512 C560 600 500 700 420 820" />
-          <path d="M624 510 C620 610 600 720 580 860" />
-          <path d="M646 514 C690 610 740 700 820 830" />
-          <path d="M580 520 C520 580 440 660 320 760" />
-        </g>
-        <rect
-          y="640"
-          width={W}
-          height="140"
-          fill={`url(#${p}-mist)`}
-          className="an-mist"
-        />
-      </g>
-
-      {/* Colinas */}
-      <g className="layer" data-depth="0.7">
-        <path d={ridge(21, 770, 60, 7)} fill={`url(#${p}-h0)`} />
-        <path d={forest(5, 790, 26, 26, 38)} fill={c.h1} opacity=".55" />
-      </g>
-
-      {/* Ciudad: tejados y el Arco de Santa Catalina */}
-      <g className="layer" data-depth="1">
-        <path d={ridge(9, 846, 18, 10)} fill={c.h1} />
-        {/* casas coloniales: muros de color, teja, puerta y ventana */}
-        {Array.from({ length: 18 }, (_, k) => {
-          const x = -20 + k * 92 + rnd(k, 4) * 14;
-          const w = 64 + rnd(k, 5) * 26;
-          if (x < 980 && x + w > 620) return null; // espacio para el arco
-          const h = 34 + rnd(k, 6) * 20;
-          const walls = ["#F6E7C8", "#F3C9A0", "#E9B8B0", "#CFE0D2", "#F7D98B"];
-          const wall = walls[Math.floor(rnd(k, 8) * walls.length)];
-          return (
-            <g key={k}>
-              <rect
-                x={f(x)}
-                y={f(900 - h)}
-                width={f(w)}
-                height={f(h)}
-                fill={wall}
-              />
-              <path
-                d={`M${f(x - 5)} ${f(902 - h)}L${f(x + w / 2)} ${f(886 - h)}L${f(x + w + 5)} ${f(902 - h)}Z`}
-                fill="#C4673F"
-              />
-              <rect
-                x={f(x + w * 0.18)}
-                y={f(900 - h * 0.62)}
-                width="10"
-                height="12"
-                rx="2"
-                fill="#6B4A3A"
-                opacity=".55"
-              />
-              <path
-                d={`M${f(x + w * 0.58)} 900v-20a7 7 0 0 1 14 0v20z`}
-                fill="#7A4E2D"
-                opacity=".7"
-              />
-            </g>
-          );
-        })}
-        <Arch p={p} sky={c.s2} />
-      </g>
+      <rect className="campus-wash" width={W} height={H} fill={`url(#${id}-${warm ? "side" : "hero"})`} />
+      <rect className="campus-wash-mobile" width={W} height={H} fill={`url(#${id}-top)`} />
     </World>
-  );
-}
-
-/**
- * Arco de Santa Catalina: cuerpo del pasadizo con su paso de carruajes, las
- * ventanitas del corredor, cornisa, pretil con remates y la torre del reloj
- * con su espadaña. La luz llega desde la derecha (el sol del paisaje).
- */
-function Arch({ p, sky }: { p: string; sky: string }) {
-  const trim = "#FFF3CF";
-  const wins = [646, 680, 920, 954];
-  const pins = [606, 746, 854, 994];
-  return (
-    <g
-      className="an-arch"
-      transform="translate(800 900) scale(.8) translate(-800 -900)"
-    >
-      <ellipse
-        cx="800"
-        cy="902"
-        rx="250"
-        ry="12"
-        fill="#1C2A20"
-        opacity=".18"
-      />
-      {/* cuerpo y pretil */}
-      <path d="M600 900V690H1000V900Z" fill={`url(#${p}-arch)`} />
-      <path
-        d="M600 680V664H752V680ZM848 680V664H1000V680Z"
-        fill={`url(#${p}-arch)`}
-      />
-      {/* torre del reloj y espadaña */}
-      <path d="M754 680V598H846V680Z" fill={`url(#${p}-arch)`} />
-      <path
-        d="M748 598C768 598 778 566 800 556C822 566 832 598 852 598Z"
-        fill={`url(#${p}-arch)`}
-      />
-      <path
-        d="M748 598C768 598 778 566 800 556C822 566 832 598 852 598"
-        fill="none"
-        stroke={trim}
-        strokeWidth="4"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M800 556V530M791 539H809"
-        stroke={trim}
-        strokeWidth="4"
-        strokeLinecap="round"
-      />
-      <path d="M744 598H856V606H744Z" fill={trim} />
-      <path d="M754 606h10v74h-10zM836 606h10v74h-10z" fill="#FCE7A8" />
-      {/* reloj: las agujas giran despacio */}
-      <circle
-        cx="800"
-        cy="640"
-        r="23"
-        fill="#FFF9EA"
-        stroke="#B98316"
-        strokeWidth="3"
-      />
-      <g stroke="#B98316" strokeWidth="2" strokeLinecap="round">
-        <path d="M800 621v4M800 655v4M781 640h4M815 640h4" />
-      </g>
-      <path
-        className="an-clock-h"
-        d="M800 640V628"
-        stroke="#4A2E17"
-        strokeWidth="3.5"
-        strokeLinecap="round"
-      />
-      <path
-        className="an-clock-m"
-        d="M800 640H816"
-        stroke="#4A2E17"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-      />
-      <circle cx="800" cy="640" r="3" fill="#4A2E17" />
-      {/* cornisa con su sombra */}
-      <path d="M588 692H1012V680H588Z" fill={trim} />
-      <path d="M598 698H1002V692H598Z" fill="#B87812" opacity=".4" />
-      {/* remates del pretil */}
-      {pins.map((x) => (
-        <g key={x}>
-          <path d={`M${x - 5} 664V646H${x + 5}V664Z`} fill={trim} />
-          <circle cx={x} cy="641" r="6" fill={trim} />
-        </g>
-      ))}
-      {/* pilastras */}
-      <path
-        d="M600 698h18v202h-18zM982 698h18v202h-18zM704 698h18v202h-18zM878 698h18v202h-18z"
-        fill="#FCE7A8"
-        opacity=".85"
-      />
-      {/* ventanitas del corredor */}
-      {wins.map((x) => (
-        <g key={x}>
-          <path d={`M${x - 11} 752V728a11 11 0 0 1 22 0V752Z`} fill="#5B3A1E" />
-          <path d={`M${x - 7} 752V731a7 7 0 0 1 14 0V752Z`} fill="#7E5530" />
-          <path d={`M${x - 14} 752h28v5h-28z`} fill={trim} />
-        </g>
-      ))}
-      {/* nichos */}
-      {[661, 939].map((x) => (
-        <path
-          key={x}
-          d={`M${x - 13} 856V814a13 13 0 0 1 26 0V856Z`}
-          fill="#C98A1E"
-          opacity=".45"
-        />
-      ))}
-      {/* paso: la calle sigue al otro lado y se ve el cielo */}
-      <path
-        d="M730 900V822A70 70 0 0 1 870 822V900Z"
-        fill={`url(#${p}-archin)`}
-      />
-      <path d="M774 900V850A26 26 0 0 1 826 850V900Z" fill={sky} />
-      <path d="M760 900L774 880H826L840 900Z" fill="#B98A5B" opacity=".6" />
-      <path
-        d="M722 900V822A78 78 0 0 1 878 822V900"
-        fill="none"
-        stroke={trim}
-        strokeWidth="8"
-      />
-      <path d="M791 738h18l-3 14h-12z" fill={trim} />
-      {/* luz lateral */}
-      <path d="M600 900V680H1000V900Z" fill={`url(#${p}-archlight)`} />
-      {/* buganvilia: cae en cascada desde la cornisa sobre el pilar derecho */}
-      <g className="an-bloom">
-        <path d="M930 684C960 700 990 712 1000 740S1004 800 994 850" stroke="#3E6B3A" strokeWidth="4" fill="none" strokeLinecap="round" />
-        {Array.from({ length: 34 }, (_, k) => {
-          const t = k / 33;
-          const x = 930 + t * 72 - t * t * 10 + (rnd(k, 31) - 0.5) * 26 * (0.4 + t);
-          const y = 684 + t * 150 + (rnd(k, 32) - 0.5) * 16;
-          const leaf = k % 4 === 0;
-          return (
-            <circle key={k} cx={f(x)} cy={f(y)} r={f((leaf ? 6 : 4.5) + rnd(k, 33) * 3.5 * (1 - t * 0.5))} fill={leaf ? "#4F8A45" : k % 3 ? "#D9408E" : "#F27BB6"} />
-          );
-        })}
-      </g>
-    </g>
   );
 }
 
@@ -625,7 +282,11 @@ function Climate({ i }: { i: number }) {
             r="150"
             fill="url(#cl-sun)"
           />
-          <circle cx="1180" cy="330" r="150" fill="url(#cl-dots)" />
+          <g className="cl-solar-detail" fill="none" stroke="#FFF4D6" strokeLinecap="round">
+            <path d="M1057 312C1103 264 1155 246 1235 264" opacity=".36" strokeWidth="5" />
+            <path d="M1085 357C1156 320 1233 321 1300 301" opacity=".26" strokeWidth="7" />
+            <path d="M1116 414C1176 383 1236 400 1289 364" opacity=".28" strokeWidth="4" />
+          </g>
         </g>
       </g>
       <g className="layer" data-depth="0.3">
@@ -760,6 +421,14 @@ function Storm({ i }: { i: number }) {
           <stop offset=".7" stopColor="#56627F" />
           <stop offset="1" stopColor="#3A4560" />
         </radialGradient>
+        <radialGradient id="st-cloud-shadow" cx=".49" cy=".38" r=".6">
+          <stop offset="0" stopColor="#29344E" stopOpacity=".78" />
+          <stop offset="1" stopColor="#29344E" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="st-cloud-light" cx=".39" cy=".30" r=".68">
+          <stop offset="0" stopColor="#BAC4DC" stopOpacity=".70" />
+          <stop offset="1" stopColor="#8291B1" stopOpacity="0" />
+        </radialGradient>
         <linearGradient id="st-mist" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#9FB3C8" stopOpacity="0" />
           <stop offset=".55" stopColor="#9FB3C8" stopOpacity=".45" />
@@ -792,6 +461,10 @@ function Storm({ i }: { i: number }) {
         strokeWidth="6"
         strokeLinejoin="round"
       />
+      <path className="st-bolt" pathLength={1}
+        d="M1020 420 957 458 966 492 921 534M1010 560l-59 17-28 52M1044 472l45 21 12 43 42 19"
+        fill="none" stroke="#D3E1FF" strokeWidth="2.7" strokeLinecap="round"
+      />
       {clouds.map((c, k) => (
         <g
           key={k}
@@ -799,12 +472,14 @@ function Storm({ i }: { i: number }) {
           data-depth={c.d}
           style={{ animationDelay: `${-k * 1.3}s` } as CSSProperties}
         >
+          <ellipse cx={c.x} cy={f(c.y + 39 * c.s)} rx={f(192 * c.s)} ry={f(52 * c.s)} fill="url(#st-cloud-shadow)" />
           {cloudBlob(c.x, c.y, c.s, c.seed).map((b, j) => (
-            <circle
+            <ellipse
               key={j}
               cx={f(b.cx)}
               cy={f(b.cy)}
-              r={f(b.r)}
+              rx={f(b.r * 1.12)}
+              ry={f(b.r * 0.82)}
               fill="url(#st-puff)"
             />
           ))}
@@ -813,8 +488,9 @@ function Storm({ i }: { i: number }) {
             cy={f(c.y + 40 * c.s)}
             rx={f(170 * c.s)}
             ry={f(34 * c.s)}
-            fill="#3A4560"
+            fill="url(#st-cloud-shadow)"
           />
+          <ellipse cx={f(c.x - 24 * c.s)} cy={f(c.y - 26 * c.s)} rx={f(146 * c.s)} ry={f(44 * c.s)} fill="url(#st-cloud-light)" />
         </g>
       ))}
       <g className="layer" data-depth="0.5">
@@ -911,7 +587,12 @@ function Quake({ i }: { i: number }) {
             height="380"
             fill="url(#qk-hatch)"
           />
+          <rect x="-60" y="519" width={W + 120} height="385" fill={`url(#qk-relief-${side})`} />
+          <path d="M-45 522Q260 508 496 526T1010 522 1660 522" fill="none" stroke="#FCF0D9" strokeOpacity=".67" strokeWidth="6" />
         </g>
+        {side === "r" && (
+          <path d="M820 520l18 4-31 96-27 105-32 88-29 87h-19l33-109 34-91 23-90z" fill="url(#qk-cut)" />
+        )}
       </g>
     );
   };
@@ -921,6 +602,18 @@ function Quake({ i }: { i: number }) {
         <linearGradient id="qk-sky" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#E6DFF5" />
           <stop offset="1" stopColor="#F5F0EA" />
+        </linearGradient>
+        <linearGradient id="qk-relief-l" x1="0%" x2="100%" y1="18%" y2="70%">
+          <stop stopColor="#FFF5D9" stopOpacity=".30" />
+          <stop offset="1" stopColor="#5E3946" stopOpacity=".34" />
+        </linearGradient>
+        <linearGradient id="qk-relief-r" x1="10%" x2="84%" y1="0%" y2="88%">
+          <stop stopColor="#FFF0D2" stopOpacity=".18" />
+          <stop offset="1" stopColor="#553833" stopOpacity=".38" />
+        </linearGradient>
+        <linearGradient id="qk-cut" x1="0%" y1="0%" x2="80%" y2="100%">
+          <stop stopColor="#A88368" />
+          <stop offset="1" stopColor="#412D38" />
         </linearGradient>
         <pattern
           id="qk-hatch"
@@ -1078,9 +771,10 @@ function Volcano({ i }: { i: number }) {
           <stop offset="1" stopColor="#1A0C1E" />
         </linearGradient>
         <radialGradient id="vo-puff" cx=".38" cy=".32" r=".8">
-          <stop offset="0" stopColor="#B99AAE" />
-          <stop offset=".6" stopColor="#7A5670" />
-          <stop offset="1" stopColor="#4A2C44" />
+          <stop offset="0" stopColor="#C7A6AF" stopOpacity=".89" />
+          <stop offset=".48" stopColor="#947488" stopOpacity=".82" />
+          <stop offset=".76" stopColor="#6E4A64" stopOpacity=".47" />
+          <stop offset="1" stopColor="#4A2C44" stopOpacity="0" />
         </radialGradient>
         <radialGradient id="vo-crater" cx=".5" cy=".5" r=".5">
           <stop offset="0" stopColor="#FFE08A" />
@@ -1095,6 +789,11 @@ function Volcano({ i }: { i: number }) {
         <linearGradient id="vo-rim" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0" stopColor="#FF8A3D" stopOpacity=".45" />
           <stop offset="1" stopColor="#FF8A3D" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id="vo-rock" x1="0%" y1="0%" x2="75%" y2="100%">
+          <stop stopColor="#AE6A64" stopOpacity=".52" />
+          <stop offset=".48" stopColor="#75424C" stopOpacity=".52" />
+          <stop offset="1" stopColor="#2B172E" stopOpacity=".7" />
         </linearGradient>
       </defs>
       <rect width={W} height={H} fill="url(#vo-sky)" />
@@ -1130,6 +829,13 @@ function Volcano({ i }: { i: number }) {
           d="M60 900C320 760 600 520 740 430Q800 410 860 430C1000 520 1280 760 1540 900Z"
           fill="url(#vo-cone)"
         />
+        <path d="M738 431l48 15-70 108-108 80-78 110-148 156H96l260-153 176-141z" fill="url(#vo-rock)" />
+        <path d="M836 446l25-14 164 116 129 107 123 91 226 154h-275l-168-147-47-79-92-95z" fill="url(#vo-rock)" opacity=".64" />
+        <g stroke="#CB887B" strokeOpacity=".24" strokeWidth="3" fill="none" strokeLinecap="round">
+          <path d="M759 457l-65 79-21 47-66 48-51 82-71 69-32 55" />
+          <path d="M849 449l89 109 53 37 25 64 139 114 57 24" />
+        </g>
+        <ellipse cx="800" cy="430" rx="71" ry="13" fill="#241326" stroke="#C58160" strokeOpacity=".72" strokeWidth="4" />
         {/* luz de la lava sobre el flanco izquierdo */}
         <path
           d="M740 430C600 520 320 760 60 900H260C470 760 660 560 770 444Z"
@@ -1282,6 +988,11 @@ function Tsunami({ i }: { i: number }) {
           <stop offset=".5" stopColor="#2A8597" />
           <stop offset="1" stopColor="#0C4560" />
         </linearGradient>
+        <radialGradient id="ts-wave-curl" cx=".75" cy=".25" r=".78">
+          <stop stopColor="#10475F" />
+          <stop offset=".54" stopColor="#0D526D" stopOpacity=".85" />
+          <stop offset="1" stopColor="#328FA1" stopOpacity="0" />
+        </radialGradient>
       </defs>
       <rect width={W} height={H} fill="url(#ts-sky)" />
       <g
@@ -1388,6 +1099,7 @@ function Tsunami({ i }: { i: number }) {
               d="M0 900V560C120 540 240 470 330 360 400 270 500 210 600 230 660 242 700 280 700 320 660 290 610 290 590 320 640 316 670 350 660 390 700 500 820 600 1000 640V900Z"
               fill="url(#ts-wave)"
             />
+            <path d="M98 703C252 603 314 471 421 375 496 306 571 292 620 321 645 337 669 363 660 390 619 354 565 368 531 405 420 517 390 640 315 716 272 760 205 809 138 838Z" fill="url(#ts-wave-curl)" />
             <g
               fill="none"
               stroke="#DDF4F2"
@@ -1454,12 +1166,23 @@ function Fire({ i }: { i: number }) {
           <stop offset="0" stopColor="#B99A90" stopOpacity=".75" />
           <stop offset="1" stopColor="#8A6A62" stopOpacity="0" />
         </radialGradient>
+        <linearGradient id="fi-flame-depth" x1="0%" x2="16%" y1="0%" y2="100%">
+          <stop stopColor="#FFD9A2" />
+          <stop offset=".55" stopColor="#F7925F" />
+          <stop offset="1" stopColor="#BE4931" />
+        </linearGradient>
+        <linearGradient id="fi-flame-core" x1="0%" x2="0%" y1="0%" y2="100%">
+          <stop stopColor="#FFF0B4" />
+          <stop offset=".8" stopColor="#FFD060" />
+          <stop offset="1" stopColor="#F48C44" />
+        </linearGradient>
       </defs>
       <rect width={W} height={H} fill="url(#fi-sky)" />
       <g className="layer fi-smoke" data-depth="0.1">
         <ellipse cx="1100" cy="260" rx="420" ry="170" fill="url(#fi-smoke)" />
         <ellipse cx="1400" cy="160" rx="300" ry="130" fill="url(#fi-smoke)" />
         <ellipse cx="760" cy="360" rx="300" ry="120" fill="url(#fi-smoke)" />
+        <path d="M603 528C563 460 702 418 724 369 743 327 701 298 755 251 811 202 929 210 963 163 1003 108 920 77 981 30c135 38 153 110 91 173-54 57-155 62-160 112-4 51 76 81 22 141-52 58-195 90-331 72z" fill="url(#fi-smoke)" opacity=".72" />
       </g>
       <g className="layer" data-depth="0.3">
         <g className="fi-heli">
@@ -1497,12 +1220,12 @@ function Fire({ i }: { i: number }) {
           <path
             className="fi-flame-a"
             d={flamePaths(0, 90, 770)}
-            fill="#F7A072"
+            fill="url(#fi-flame-depth)"
           />
           <path
             className="fi-flame-b"
             d={flamePaths(28, 40, 770)}
-            fill="#FFD36B"
+            fill="url(#fi-flame-core)"
           />
         </g>
         {/* brasas que suben con el aire caliente */}
@@ -1566,6 +1289,11 @@ function Resilience({ i }: { i: number }) {
           <stop offset="0" stopColor="#1C6156" />
           <stop offset="1" stopColor="#0D3934" />
         </linearGradient>
+        <linearGradient id="re-solar-panel" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop stopColor="#8DD2C1" />
+          <stop offset=".52" stopColor="#3E928D" />
+          <stop offset="1" stopColor="#215A60" />
+        </linearGradient>
         <pattern
           id="re-win"
           width="18"
@@ -1595,9 +1323,16 @@ function Resilience({ i }: { i: number }) {
           strokeDasharray="6 10"
         />
         <g className="re-sat" transform="translate(1340 140)">
-          <rect x="-14" y="-10" width="28" height="20" rx="4" fill="#E7FBF4" />
-          <rect x="-56" y="-7" width="36" height="14" fill="#5FD3A8" />
-          <rect x="20" y="-7" width="36" height="14" fill="#5FD3A8" />
+          <g className="re-sat-model" transform="rotate(-15)">
+            <path d="M-72 0H71" stroke="#98C3BD" strokeWidth="5" />
+            <path d="M-80-13l42-6 12 24-42 7zM28-11l44-7 11 23-43 8z" stroke="#B0DBD1" strokeWidth="1.5" fill="url(#re-solar-panel)" />
+            <path d="m-67-15 12 24m3-27 12 25m-34-8 42-7m74-5 12 24m2-26 12 24m-34-11 43-7" stroke="#C6EEE4" strokeOpacity=".68" fill="none" />
+            <path d="M-17-14l21-7 19 9-20 8z" fill="#F1FBF4" />
+            <path d="M3-4l20-8v25L3 22z" fill="#70A59F" />
+            <path d="M-17-14 3-4v26l-20-11z" fill="#BADDD4" />
+            <ellipse cx="7" cy="-19" rx="12" ry="5" transform="rotate(-23 7 -19)" fill="#EDF8ED" stroke="#77B4AB" />
+            <path d="M7-19l4-14" stroke="#F8E3A6" strokeWidth="1.5" />
+          </g>
         </g>
       </g>
       <g className="layer" data-depth="0.6">

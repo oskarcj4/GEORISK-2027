@@ -298,6 +298,13 @@ a {
   opacity: 1;
   visibility: visible;
 }
+.campus-wash-mobile {
+  display: none;
+}
+@media (max-width: 900px) {
+  .campus-wash { display: none; }
+  .campus-wash-mobile { display: block; }
+}
 .world {
   contain: strict;
 }
@@ -1056,6 +1063,14 @@ a {
 .bird__enter {
   animation: bird-in 1.6s 0.3s backwards;
 }
+.bird__canvas {
+  display: none;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 60 / 37;
+}
+.has-3d-quetzal .bird__canvas { display: block; }
+.has-3d-quetzal .bird__flip { display: none; }
 /* entra en arco: baja, remonta y se ladea al frenar */
 @keyframes bird-in {
   0% { transform: translate3d(-60vw, 20svh, 0) rotate(14deg); animation-timing-function: cubic-bezier(0.3, 0, 0.6, 1); }
