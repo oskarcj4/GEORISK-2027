@@ -16,11 +16,10 @@ Opcional: define `NEXT_PUBLIC_SITE_URL=https://tu-dominio` para que las imágene
 
 | Archivo | Qué hace |
 |---|---|
-| `components/Story.tsx` | El recorrido completo: un escenario fijo (`position: sticky`) y **una sola** línea de tiempo GSAP ligada al scroll |
+| `components/Story.tsx` | Dirige el recorrido desde un escenario fijo (`position: sticky`) y encaja el scroll al final de cada transición con GSAP |
 | `lib/scenes.ts` | Textos, colores, cielo y pose del quetzal de cada escena. Para cambiar el contenido se edita aquí |
 | `lib/terrain.ts` | Los perfiles del campo de barras (volcán, sequía, inundación, sismo, erupción, océano, bosque, ciudad) |
 | `components/Quetzal.tsx` | El quetzal en SVG, compartido por la landing y el checkout |
-| `components/SmoothScroll.tsx` | Lenis sincronizado con el reloj de GSAP |
 | `app/checkout/*` | Checkout en tres pasos (Framer Motion) con validación en una Server Action |
 | `lib/tickets.ts` | Entradas y métodos de pago. **Los precios son de ejemplo** |
 
@@ -31,7 +30,7 @@ Opcional: define `NEXT_PUBLIC_SITE_URL=https://tu-dominio` para que las imágene
 - **Solo se animan `transform` y `opacity`.** Son las dos propiedades que el navegador puede animar sin recalcular el layout ni volver a pintar, y eso es lo que sostiene los 60 fps.
 - **Los bucles (lluvia, temblor, ceniza, fuego, sensores) son CSS y solo corren dentro de su escena.** Una clase en el escenario los activa y los pausa, así no consumen CPU cuando no se ven.
 - **Renderizado en el servidor.** La home se pre-genera estática (`force-static`), así el HTML con textos, logo y la primera escena llega antes que el JavaScript. El checkout se renderiza en el servidor en cada visita, para leer `?tipo=estudiante|publico|profesional`.
-- **Accesibilidad.** Se respeta `prefers-reduced-motion`: sin Lenis ni bucles, y el scroll sigue funcionando. El foco es visible, los textos de las escenas tienen un índice para lectores de pantalla y el formulario tiene errores asociados a cada campo.
+- **Accesibilidad.** Con `prefers-reduced-motion` las transiciones son más breves y el movimiento ambiental es más suave. El foco es visible, los textos de las escenas tienen un índice para lectores de pantalla y el formulario tiene errores asociados a cada campo.
 
 ## Pendiente antes de publicar
 
